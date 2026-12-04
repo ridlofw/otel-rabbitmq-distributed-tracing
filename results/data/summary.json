@@ -1,0 +1,411 @@
+{
+  "scenarios": {
+    "happy": {
+      "requests": 1,
+      "traces_found": 1,
+      "traces_complete_3_spans": 1,
+      "complete_ratio_pct": 100.0,
+      "consumer_errors": 0,
+      "expected_errors": 0,
+      "log_correlation_match": 1,
+      "http_latency_ms": {
+        "count": 1,
+        "min": 0.0,
+        "mean": 0.0,
+        "p50": 0.0,
+        "p90": 0.0,
+        "p95": 0.0,
+        "p99": 0.0,
+        "max": 0.0
+      },
+      "root_span_ms": {
+        "count": 1,
+        "min": 30.89,
+        "mean": 30.89,
+        "p50": 30.89,
+        "p90": 30.89,
+        "p95": 30.89,
+        "p99": 30.89,
+        "max": 30.89
+      },
+      "publish_span_ms": {
+        "count": 1,
+        "min": 26.82,
+        "mean": 26.82,
+        "p50": 26.82,
+        "p90": 26.82,
+        "p95": 26.82,
+        "p99": 26.82,
+        "max": 26.82
+      },
+      "consumer_span_ms": {
+        "count": 1,
+        "min": 54.96,
+        "mean": 54.96,
+        "p50": 54.96,
+        "p90": 54.96,
+        "p95": 54.96,
+        "p99": 54.96,
+        "max": 54.96
+      },
+      "queue_delay_ms": {
+        "count": 1,
+        "min": 2.24,
+        "mean": 2.24,
+        "p50": 2.24,
+        "p90": 2.24,
+        "p95": 2.24,
+        "p99": 2.24,
+        "max": 2.24
+      },
+      "e2e_ms": {
+        "count": 1,
+        "min": 87.94,
+        "mean": 87.94,
+        "p50": 87.94,
+        "p90": 87.94,
+        "p95": 87.94,
+        "p99": 87.94,
+        "max": 87.94
+      },
+      "consumer_instances": {
+        "PC-Ridlo-34576": 1
+      },
+      "example": {
+        "order_id": "ORD-1001",
+        "trace_id": "68a6e436e76c7d93dfb63c0a03750c29",
+        "consumer_span_id": "471b06294e13e762",
+        "traceparent_header": "00-68a6e436e76c7d93dfb63c0a03750c29-8a6d74fc4e9c0dc7-03",
+        "log_span_id": "471b06294e13e762"
+      }
+    },
+    "error": {
+      "requests": 6,
+      "traces_found": 6,
+      "traces_complete_3_spans": 6,
+      "complete_ratio_pct": 100.0,
+      "consumer_errors": 6,
+      "expected_errors": 6,
+      "log_correlation_match": 6,
+      "http_latency_ms": {
+        "count": 6,
+        "min": 4.49,
+        "mean": 7.9,
+        "p50": 6.01,
+        "p90": 14.7,
+        "p95": 14.7,
+        "p99": 14.7,
+        "max": 14.7
+      },
+      "root_span_ms": {
+        "count": 6,
+        "min": 1.46,
+        "mean": 2.51,
+        "p50": 1.84,
+        "p90": 6.58,
+        "p95": 6.58,
+        "p99": 6.58,
+        "max": 6.58
+      },
+      "publish_span_ms": {
+        "count": 6,
+        "min": 0.71,
+        "mean": 0.96,
+        "p50": 0.95,
+        "p90": 1.16,
+        "p95": 1.16,
+        "p99": 1.16,
+        "max": 1.16
+      },
+      "consumer_span_ms": {},
+      "queue_delay_ms": {
+        "count": 6,
+        "min": 0.38,
+        "mean": 0.87,
+        "p50": 0.98,
+        "p90": 1.3,
+        "p95": 1.3,
+        "p99": 1.3,
+        "max": 1.3
+      },
+      "e2e_ms": {},
+      "consumer_instances": {
+        "PC-Ridlo-34576": 6
+      },
+      "example": {
+        "order_id": "ORD-ERR-0001",
+        "trace_id": "6326c75fe9b9bb5f3240e5cb7d54991c",
+        "consumer_span_id": "124301d9bc15ea52",
+        "traceparent_header": "00-6326c75fe9b9bb5f3240e5cb7d54991c-9c815203320b4bf7-03",
+        "log_span_id": "124301d9bc15ea52"
+      }
+    },
+    "steady": {
+      "requests": 100,
+      "traces_found": 100,
+      "traces_complete_3_spans": 100,
+      "complete_ratio_pct": 100.0,
+      "consumer_errors": 0,
+      "expected_errors": 0,
+      "log_correlation_match": 100,
+      "http_latency_ms": {
+        "count": 100,
+        "min": 4.79,
+        "mean": 12.28,
+        "p50": 12.03,
+        "p90": 18.12,
+        "p95": 19.0,
+        "p99": 24.73,
+        "max": 24.73
+      },
+      "root_span_ms": {
+        "count": 100,
+        "min": 1.29,
+        "mean": 3.93,
+        "p50": 3.7,
+        "p90": 6.78,
+        "p95": 9.89,
+        "p99": 11.84,
+        "max": 11.84
+      },
+      "publish_span_ms": {
+        "count": 100,
+        "min": 0.63,
+        "mean": 0.93,
+        "p50": 0.87,
+        "p90": 1.2,
+        "p95": 1.41,
+        "p99": 1.94,
+        "max": 1.94
+      },
+      "consumer_span_ms": {
+        "count": 100,
+        "min": 56.77,
+        "mean": 162.32,
+        "p50": 168.59,
+        "p90": 224.95,
+        "p95": 238.89,
+        "p99": 250.1,
+        "max": 250.1
+      },
+      "queue_delay_ms": {
+        "count": 100,
+        "min": 0.54,
+        "mean": 1.61,
+        "p50": 1.27,
+        "p90": 1.98,
+        "p95": 5.18,
+        "p99": 8.64,
+        "max": 8.64
+      },
+      "e2e_ms": {
+        "count": 100,
+        "min": 59.72,
+        "mean": 167.73,
+        "p50": 175.24,
+        "p90": 227.38,
+        "p95": 243.6,
+        "p99": 256.68,
+        "max": 256.68
+      },
+      "consumer_instances": {
+        "PC-Ridlo-34576": 100
+      },
+      "example": {
+        "order_id": "ORD-STE-0001",
+        "trace_id": "035f821c79fbcb3fac7416e304924efb",
+        "consumer_span_id": "884661ebdee35acc",
+        "traceparent_header": "00-035f821c79fbcb3fac7416e304924efb-b7400e21714e525f-03",
+        "log_span_id": "884661ebdee35acc"
+      }
+    },
+    "burst": {
+      "requests": 100,
+      "traces_found": 100,
+      "traces_complete_3_spans": 100,
+      "complete_ratio_pct": 100.0,
+      "consumer_errors": 0,
+      "expected_errors": 0,
+      "log_correlation_match": 100,
+      "http_latency_ms": {
+        "count": 100,
+        "min": 33.32,
+        "mean": 52.8,
+        "p50": 54.41,
+        "p90": 59.74,
+        "p95": 61.08,
+        "p99": 67.25,
+        "max": 67.25
+      },
+      "root_span_ms": {
+        "count": 100,
+        "min": 15.14,
+        "mean": 41.38,
+        "p50": 43.37,
+        "p90": 49.18,
+        "p95": 49.89,
+        "p99": 53.24,
+        "max": 53.24
+      },
+      "publish_span_ms": {
+        "count": 100,
+        "min": 9.57,
+        "mean": 21.44,
+        "p50": 22.4,
+        "p90": 26.21,
+        "p95": 27.35,
+        "p99": 28.05,
+        "max": 28.05
+      },
+      "consumer_span_ms": {
+        "count": 100,
+        "min": 52.84,
+        "mean": 165.68,
+        "p50": 172.78,
+        "p90": 240.12,
+        "p95": 248.64,
+        "p99": 256.7,
+        "max": 256.7
+      },
+      "queue_delay_ms": {
+        "count": 100,
+        "min": -7.75,
+        "mean": 7853.91,
+        "p50": 7447.15,
+        "p90": 14969.78,
+        "p95": 15842.16,
+        "p99": 16416.3,
+        "max": 16416.3
+      },
+      "e2e_ms": {
+        "count": 100,
+        "min": 62.19,
+        "mean": 8060.86,
+        "p50": 7675.58,
+        "p90": 15195.52,
+        "p95": 15929.12,
+        "p99": 16533.78,
+        "max": 16533.78
+      },
+      "consumer_instances": {
+        "PC-Ridlo-34576": 100
+      },
+      "example": {
+        "order_id": "ORD-BUR-0001",
+        "trace_id": "01780d2067b4881b4c39e465dce8ad24",
+        "consumer_span_id": "0a21abe154c0bced",
+        "traceparent_header": "00-01780d2067b4881b4c39e465dce8ad24-3eebad88f6f84f0e-03",
+        "log_span_id": "0a21abe154c0bced"
+      }
+    },
+    "burst3": {
+      "requests": 100,
+      "traces_found": 100,
+      "traces_complete_3_spans": 100,
+      "complete_ratio_pct": 100.0,
+      "consumer_errors": 0,
+      "expected_errors": 0,
+      "log_correlation_match": 100,
+      "http_latency_ms": {
+        "count": 100,
+        "min": 35.07,
+        "mean": 53.14,
+        "p50": 54.1,
+        "p90": 59.78,
+        "p95": 61.4,
+        "p99": 63.96,
+        "max": 63.96
+      },
+      "root_span_ms": {
+        "count": 100,
+        "min": 17.95,
+        "mean": 42.74,
+        "p50": 45.51,
+        "p90": 49.87,
+        "p95": 50.39,
+        "p99": 51.15,
+        "max": 51.15
+      },
+      "publish_span_ms": {
+        "count": 100,
+        "min": 10.86,
+        "mean": 22.02,
+        "p50": 23.41,
+        "p90": 25.75,
+        "p95": 26.32,
+        "p99": 26.99,
+        "max": 26.99
+      },
+      "consumer_span_ms": {
+        "count": 100,
+        "min": 54.33,
+        "mean": 156.2,
+        "p50": 164.81,
+        "p90": 223.73,
+        "p95": 236.32,
+        "p99": 251.66,
+        "max": 251.66
+      },
+      "queue_delay_ms": {
+        "count": 100,
+        "min": -10.47,
+        "mean": 2422.02,
+        "p50": 2349.48,
+        "p90": 4422.85,
+        "p95": 4706.75,
+        "p99": 4884.79,
+        "max": 4884.79
+      },
+      "e2e_ms": {
+        "count": 100,
+        "min": 210.43,
+        "mean": 2620.86,
+        "p50": 2590.07,
+        "p90": 4536.68,
+        "p95": 4865.22,
+        "p99": 5149.23,
+        "max": 5149.23
+      },
+      "consumer_instances": {
+        "PC-Ridlo-24596": 34,
+        "PC-Ridlo-34576": 33,
+        "PC-Ridlo-35324": 33
+      },
+      "example": {
+        "order_id": "ORD-BUR-0001",
+        "trace_id": "de40fb8c04f0286103feafc833e32a59",
+        "consumer_span_id": "ef01eedc5d583920",
+        "traceparent_header": "00-de40fb8c04f0286103feafc833e32a59-f78b33921e740808-03",
+        "log_span_id": "ef01eedc5d583920"
+      }
+    }
+  },
+  "no_propagation": {
+    "requests": 5,
+    "broken_traces": 5,
+    "example": {
+      "order_id": "ORD-NOP-0001",
+      "producer_trace_id": "390170b37bf8041b166ec36bd7966195",
+      "producer_trace_spans": 2,
+      "producer_trace_has_consumer": false,
+      "consumer_trace_id": "83d9e5a05dbc14eff100a48f4f70d632",
+      "consumer_trace_spans": 1,
+      "same_trace": false
+    }
+  },
+  "rabbitmq_queues": {
+    "order_notifications": {
+      "messages": 0,
+      "consumers": 0,
+      "arguments": {
+        "x-dead-letter-exchange": "order_notifications.dlx",
+        "x-dead-letter-routing-key": "order_notifications.dlq"
+      }
+    },
+    "order_notifications.dlq": {
+      "messages": 7,
+      "consumers": 0,
+      "arguments": {}
+    }
+  }
+}

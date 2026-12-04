@@ -1,0 +1,25 @@
+% ============================ ABSTRAK ============================
+\chapter*{Ringkasan Eksekutif}
+\addcontentsline{toc}{chapter}{Ringkasan Eksekutif}
+\markboth{Ringkasan Eksekutif}{}
+
+Pada arsitektur berbasis peristiwa (\istilah{Event-Driven Architecture}), layanan \istilah{Producer} menitipkan pesan ke \istilah{message broker} lalu langsung selesai, sementara layanan \istilah{Consumer} memprosesnya di proses dan waktu yang berbeda. Pemisahan ini membuat jejak eksekusi sebuah transaksi \textbf{terputus}: alat \istilah{tracing} otomatis untuk HTTP tidak dapat ``menyeberangkan'' konteks lacakan melalui antrean pesan.
+
+Tugas ini membangun sistem pemesanan sederhana yang terdiri atas \textbf{Order Service} (Flask, \istilah{Producer}), \textbf{RabbitMQ} (\istilah{broker}), dan \textbf{Notification Service} (\istilah{Consumer}), lalu menyambungkan kembali jejaknya dengan \textbf{\istilah{manual context propagation}} sesuai standar \textbf{W3C TraceContext}: konteks lacakan di-\istilah{inject} ke \istilah{header} AMQP \code{traceparent} oleh \istilah{Producer} dan di-\istilah{extract} oleh \istilah{Consumer} menggunakan \code{TraceContextTextMapPropagator} dari OpenTelemetry. Seluruh \istilah{span} dikirim ke \textbf{Jaeger} melalui protokol OTLP. Sistem juga dilengkapi \istilah{structured JSON logging} yang otomatis memuat \code{trace\_id}/\code{span\_id} serta penanganan \istilah{error} dengan \code{StatusCode.ERROR} dan \textbf{Dead Letter Queue} (DLQ) yang benar-benar berfungsi.
+
+\begin{center}
+\begin{minipage}{0.235\linewidth}\statcard{\val{t/complete}/\val{t/requests}}{trace utuh 3 span\\lintas 2 layanan}{ugmblue}\end{minipage}\hfill
+\begin{minipage}{0.235\linewidth}\statcard{\val{t/log_match}/\val{t/requests}}{log JSON cocok\\dengan data Jaeger}{okgreen}\end{minipage}\hfill
+\begin{minipage}{0.235\linewidth}\statcard{\val{q/order_notifications.dlq/messages}}{pesan gagal tertangkap\\di Dead Letter Queue}{errred}\end{minipage}\hfill
+\begin{minipage}{0.235\linewidth}\statcard{\val{np/broken_traces}/\val{np/requests}}{trace terputus bila\\propagasi dimatikan}{ugmgold}\end{minipage}
+\end{center}
+
+Pengujian dilakukan dalam enam skenario (\istilah{happy path}, \istilah{error path}, korelasi log, beban stabil dan lonjakan, pembanding tanpa propagasi, serta \istilah{horizontal scaling}). Hasilnya, \textbf{seluruh} transaksi membentuk satu \istilah{trace} berkelanjutan lintas dua layanan. Analisis \istilah{tail latency} menunjukkan bahwa pada beban stabil P99 \istilah{end-to-end} hanya \textbf{\val{s/steady/e2e_ms/p99}~ms}, tetapi saat lonjakan 100 permintaan sekaligus P99 melonjak menjadi \textbf{\val{s/burst/e2e_ms/p99}~ms}, dan hampir seluruhnya berasal dari \textbf{waktu tunggu di antrean} (\istilah{queueing delay}), bukan dari lamanya pemrosesan (\istilah{processing time} tetap $\approx$\val{s/burst/consumer_span_ms/p50}~ms). Dengan menambah \istilah{Consumer} menjadi tiga \istilah{instance}, P99 \istilah{end-to-end} turun menjadi \textbf{\val{s/burst3/e2e_ms/p99}~ms}. Temuan ini hanya dapat dilihat dengan jelas karena \istilah{trace} tersambung dari ujung ke ujung, sehingga membuktikan nilai \istilah{distributed tracing} pada sistem asinkron.
+
+\vspace{0.4em}
+\noindent\textbf{Kata kunci:} \istilah{distributed tracing}, \istilah{observability}, OpenTelemetry, W3C TraceContext, RabbitMQ, AMQP, Jaeger, \istilah{context propagation}, \istilah{dead letter queue}, \istilah{tail latency}.
+
+\vspace{0.6em}
+\begin{tcolorbox}[enhanced,colback=ugmlight,colframe=ugmblue,boxrule=0.6pt,arc=2pt,left=8pt,right=8pt]
+\small\sffamily\faGithub\ \textbf{Kode sumber lengkap}, data mentah, grafik, dan skrip pengujian tersedia pada repositori \code{otel-rabbitmq-distributed-tracing} (lihat Lampiran~\ref{app:run} untuk cara menjalankan ulang seluruh eksperimen dengan satu perintah).
+\end{tcolorbox}

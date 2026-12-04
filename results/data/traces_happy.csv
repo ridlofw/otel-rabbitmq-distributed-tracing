@@ -1,0 +1,2 @@
+trace_id,consumer_instance,n_spans,n_services,hierarchy_ok,root_ms,publish_ms,consumer_ms,queue_delay_ms,queue_delay_attr_ms,e2e_ms,consumer_error,consumer_span_id,traceparent_header,label,seq,order_id,expect_error,http_status,http_latency_ms,found,log_found,log_level,log_span_id,log_match
+68a6e436e76c7d93dfb63c0a03750c29,PC-Ridlo-34576,3,2,True,30.887,26.821,54.958,2.241,29.73,87.937,False,471b06294e13e762,00-68a6e436e76c7d93dfb63c0a03750c29-8a6d74fc4e9c0dc7-03,happy,1,ORD-1001,False,202,0.0,True,True,INFO,471b06294e13e762,True

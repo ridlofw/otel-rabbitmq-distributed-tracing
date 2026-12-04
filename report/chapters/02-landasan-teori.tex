@@ -1,0 +1,225 @@
+% ============================ BAB 2 ============================
+\chapter{Landasan Teori}
+\label{ch:teori}
+
+Bab ini menjelaskan konsep-konsep yang dibutuhkan untuk memahami implementasi. Setiap konsep dijelaskan secara formal, kemudian disertai analogi sederhana bila diperlukan.
+
+% ---------------------------------------------------------------
+\section{Observability dan Tiga Pilarnya}
+
+\istilah{Observability} adalah kemampuan untuk memahami \textbf{kondisi internal} sebuah sistem hanya dari \textbf{data yang dikeluarkannya} \cite{otel-concepts}. Berbeda dengan \istilah{monitoring} yang menjawab ``\emph{apakah sistem sedang bermasalah?}'', \istilah{observability} membantu menjawab ``\emph{mengapa sistem bermasalah?}''. Data tersebut umumnya dikelompokkan menjadi tiga pilar (Gambar~\ref{fig:pilar}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  pil/.style={draw=#1,fill=#1!8,rounded corners=4pt,minimum width=4.4cm,minimum height=3.2cm,text width=4.1cm,align=center,font=\sffamily\small,line width=0.9pt}]
+  \node[pil=ugmblue] (m) at (0,0) {{\Large\color{ugmblue}\faChartLine}\\[3pt]\textbf{Metrics}\\[2pt]\scriptsize Angka agregat dari waktu ke waktu.\\ \textit{``Rata-rata latensi 150 ms, 3 req/s''}};
+  \node[pil=okgreen] (l) at (4.9,0) {{\Large\color{okgreen}\faFile[regular]}\\[3pt]\textbf{Logs}\\[2pt]\scriptsize Catatan peristiwa diskret berstempel waktu.\\ \textit{``ORD-1001 gagal: amount=0''}};
+  \node[pil=ugmgold] (t) at (9.8,0) {{\Large\color{ugmgold!80!black}\faProjectDiagram}\\[3pt]\textbf{Traces}\\[2pt]\scriptsize Perjalanan satu permintaan lintas layanan.\\ \textit{``Request ini: 3 span, 14 detik menunggu di antrean''}};
+  \draw[{Stealth}-{Stealth},thick,codegrey,dashed] (l.south) to[bend right=20] node[below,font=\sffamily\scriptsize,text=black]{dikorelasikan lewat \texttt{trace\_id}} (t.south);
+\end{tikzpicture}
+\caption{Tiga pilar \istilah{observability}. Tugas ini berfokus pada \istilah{traces} dan korelasinya dengan \istilah{logs}.}
+\label{fig:pilar}
+\end{figure}
+
+% ---------------------------------------------------------------
+\section{Distributed Tracing: Trace dan Span}
+
+\begin{konsep}
+\begin{itemize}[leftmargin=1.2em]
+  \item \textbf{Trace}: seluruh perjalanan \textbf{satu} transaksi dari awal hingga akhir, diidentifikasi oleh \textbf{Trace ID} berukuran 16 \istilah{byte} (32 karakter heksadesimal).
+  \item \textbf{Span}: satu unit kerja di dalam \istilah{trace} (misalnya ``menangani HTTP'' atau ``memproses pesan''), diidentifikasi oleh \textbf{Span ID} berukuran 8 \istilah{byte} (16 karakter heksadesimal). Setiap \istilah{span} memiliki waktu mulai, durasi, atribut, \istilah{event}, status, dan \textbf{\istilah{parent span}}.
+  \item \textbf{Hierarki parent--child}: \istilah{span} yang dibuat ``di dalam'' \istilah{span} lain menjadi anaknya. \istilah{Span} pertama tanpa induk disebut \textbf{root span}.
+\end{itemize}
+\end{konsep}
+
+Gambar~\ref{fig:spantree} memperlihatkan bagaimana tiga \istilah{span} dalam sistem ini membentuk satu \istilah{trace}. Tampilan ini mirip dengan tampilan \istilah{timeline} pada Jaeger UI.
+
+\begin{figure}[H]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[x=1cm,y=1cm,
+  bar/.style={rounded corners=2pt,minimum height=0.5cm,anchor=west,font=\sffamily\scriptsize\bfseries,text=white,inner sep=0pt}]
+  \draw[codegrey!50] (0,0.6) -- (13,0.6);
+  \foreach \x/\l in {0/0,3.25/50,6.5/100,9.75/150,13/200} {\draw[codegrey!50] (\x,0.5)--(\x,0.7); \node[font=\sffamily\tiny,codegrey,above] at (\x,0.65) {\l\,ms};}
+  \node[anchor=east,font=\sffamily\scriptsize] at (-0.2,0) {POST /orders};
+  \node[bar,fill=ugmblue,minimum width=1.6cm] at (0,0) {};
+  \node[anchor=east,font=\sffamily\scriptsize] at (-0.2,-0.8) {\quad publish\_order\_created};
+  \node[bar,fill=ugmblue2,minimum width=1.0cm] at (0.4,-0.8) {};
+  \node[anchor=east,font=\sffamily\scriptsize] at (-0.2,-1.6) {\quad\quad process\_notification};
+  \node[bar,fill=ugmgold,minimum width=9.9cm] at (1.6,-1.6) {\quad notification-service (CONSUMER)};
+  \draw[decorate,decoration={brace,amplitude=4pt,mirror},thick,errred] (1.4,-2.0) -- (1.62,-2.0);
+  \node[font=\sffamily\tiny,errred,anchor=north west,text width=3.5cm] at (0.5,-2.15) {\textit{queueing delay}: jeda antara selesai publish dan mulai diproses};
+  \node[font=\sffamily\scriptsize,text=ugmblue,anchor=west] at (1.75,0) {SERVER \textbullet\ order-service};
+  \node[font=\sffamily\scriptsize,text=ugmblue2,anchor=west] at (1.55,-0.8) {PRODUCER \textbullet\ order-service};
+  \draw[->,thick,codegrey] (0.15,-0.25) |- (0.38,-0.8);
+  \draw[->,thick,codegrey] (0.55,-1.05) |- (1.58,-1.6);
+  \node[draw=codegrey,rounded corners=2pt,font=\sffamily\scriptsize,anchor=north east,fill=white,align=left] at (13,-0.2) {Trace ID: \texttt{68a6e436...03750c29}\\(\textbf{sama} untuk ketiga span)};
+\end{tikzpicture}}
+\caption{Satu \istilah{trace} terdiri atas tiga \istilah{span} berjenjang. Panah menunjukkan hubungan \istilah{parent}$\to$\istilah{child}; skala waktu bersifat ilustratif.}
+\label{fig:spantree}
+\end{figure}
+
+\subsection{SpanKind}
+
+OpenTelemetry mendefinisikan lima jenis \istilah{span} (\code{SpanKind}) yang menjelaskan \textbf{peran} \istilah{span} dalam komunikasi \cite{otel-spankind}. Tiga di antaranya dipakai dalam tugas ini (Tabel~\ref{tab:spankind}).
+
+\begin{table}[H]
+\centering
+\caption{Jenis \istilah{SpanKind} pada OpenTelemetry.}
+\label{tab:spankind}
+\begin{tabularx}{\linewidth}{>{\bfseries}l L c}
+\toprule
+\rowcolor{ugmlight} SpanKind & Arti & Dipakai? \\
+\midrule
+SERVER   & Menangani permintaan sinkron yang masuk (misalnya \istilah{HTTP handler}). & \textcolor{okgreen}{\faCheck} \code{POST /orders} \\
+PRODUCER & Membuat/mengirim pesan ke \istilah{broker}; pengirim tidak menunggu pesan diproses. & \textcolor{okgreen}{\faCheck} \code{publish\_order\_created} \\
+CONSUMER & Menerima/memproses pesan yang dikirim oleh PRODUCER. & \textcolor{okgreen}{\faCheck} \code{process\_notification} \\
+CLIENT   & Mengirim permintaan sinkron keluar dan menunggu balasan. & -- \\
+INTERNAL & Operasi internal tanpa komunikasi antarproses (\istilah{default}). & -- \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ---------------------------------------------------------------
+\section{Context Propagation dan Standar W3C TraceContext}
+
+\istilah{Context propagation} adalah mekanisme membawa identitas \istilah{trace} melewati batas proses. Di dalam satu proses, OpenTelemetry menyimpan \istilah{span} aktif pada objek \code{Context} (mirip variabel lokal per-\istilah{thread}). Ketika permintaan berpindah proses, konteks tersebut harus \textbf{diserialisasi} menjadi teks pada \istilah{carrier} (misalnya \istilah{header} HTTP atau \istilah{header} pesan AMQP) lalu \textbf{dideserialisasi} kembali di sisi penerima.
+
+\begin{konsep}[: Inject \& Extract]
+\begin{itemize}[leftmargin=1.2em]
+  \item \textbf{Inject} (sisi pengirim): ambil konteks aktif $\rightarrow$ tulis sebagai pasangan kunci--nilai ke \istilah{carrier}.
+  \item \textbf{Extract} (sisi penerima): baca pasangan kunci--nilai dari \istilah{carrier} $\rightarrow$ bentuk kembali objek \code{Context} yang dijadikan \istilah{parent} \istilah{span} baru.
+\end{itemize}
+Komponen yang melakukan keduanya disebut \textbf{TextMapPropagator}. Implementasi untuk standar W3C adalah \code{TraceContextTextMapPropagator}.
+\end{konsep}
+
+\subsection{Anatomi Header \texttt{traceparent}}
+
+W3C TraceContext \cite{w3c-tracecontext} mendefinisikan dua \istilah{header}: \code{traceparent} (wajib) dan \code{tracestate} (opsional, untuk data khusus vendor). Format \code{traceparent} terdiri atas empat bagian yang dipisahkan tanda hubung (Gambar~\ref{fig:traceparent}). Contoh di bawah ini adalah nilai \textbf{asli} yang tertangkap pada pengujian skenario S1.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  seg/.style={font=\ttfamily\small\bfseries,inner sep=3pt,rounded corners=2pt,text=white},
+  lab/.style={font=\sffamily\scriptsize,align=center,text width=#1},
+  lab/.default=2.6cm]
+  \node[seg,fill=codegrey] (v) {\val{x/tp_version}};
+  \node[right=0pt of v,font=\ttfamily\small] (d1) {-};
+  \node[seg,fill=ugmblue,right=0pt of d1] (t) {\val{x/tp_trace}};
+  \node[right=0pt of t,font=\ttfamily\small] (d2) {-};
+  \node[seg,fill=ugmgold,right=0pt of d2] (p) {\val{x/tp_parent}};
+  \node[right=0pt of p,font=\ttfamily\small] (d3) {-};
+  \node[seg,fill=okgreen,right=0pt of d3] (f) {\val{x/tp_flags}};
+  \node[lab=1.6cm,below=0.5cm of v] (lv) {\textbf{version}\\8 bit\\versi format};
+  \node[lab=4.6cm,below=0.5cm of t] (lt) {\textbf{trace-id}\\128 bit (32 hex)\\identitas \istilah{trace}, sama di semua layanan};
+  \node[lab=3.0cm,below=0.5cm of p] (lp) {\textbf{parent-id}\\64 bit (16 hex)\\\istilah{Span ID} pengirim (PRODUCER)};
+  \node[lab=2.2cm,below=0.5cm of f,xshift=0.35cm] (lf) {\textbf{trace-flags}\\8 bit\\\texttt{03} = \istilah{sampled} + \istilah{random}};
+  \foreach \a/\b in {v/lv,t/lt,p/lp,f/lf} \draw[-{Stealth},thick,codegrey] (\a.south) -- (\b.north);
+\end{tikzpicture}
+\caption{Anatomi \istilah{header} \code{traceparent} yang ditempelkan pada pesan AMQP (nilai asli dari skenario S1).}
+\label{fig:traceparent}
+\end{figure}
+
+Bagian \code{trace-flags} adalah \istilah{bit field}: bit \code{0x01} (\istilah{sampled}) berarti \istilah{trace} ini direkam, sedangkan bit \code{0x02} (\istilah{random}) diperkenalkan pada W3C TraceContext \istilah{Level}~2 untuk menandakan bahwa \istilah{trace-id} dibangkitkan secara acak. OpenTelemetry Python versi 1.45 yang digunakan menyalakan kedua bit, sehingga nilai yang teramati adalah \code{03} ($= 0x01 \lor 0x02$), bukan \code{01} seperti pada banyak contoh lama.
+
+Dengan hanya 55 karakter ini, \istilah{Consumer} mengetahui (1) ia termasuk \istilah{trace} mana dan (2) siapa \istilah{span} induknya. Itulah yang memungkinkan Jaeger menggambar \istilah{span} CONSUMER tepat di bawah \istilah{span} PRODUCER.
+
+\begin{analogi}
+\code{trace-id} adalah \textbf{nomor resi} paket, sedangkan \code{parent-id} adalah \textbf{kode loket terakhir} yang menangani paket. Petugas berikutnya mencatat ``saya menerima paket resi X dari loket Y'', sehingga riwayatnya membentuk rantai yang utuh.
+\end{analogi}
+
+% ---------------------------------------------------------------
+\section{Mengapa Propagasi pada Message Broker Harus Manual?}
+
+Pada HTTP, pustaka instrumentasi otomatis (misalnya untuk Flask atau \code{requests}) menyisipkan dan membaca \istilah{header} \code{traceparent} secara implisit, karena permintaan dan balasan terjadi dalam satu rangkaian sinkron. Pada \istilah{message broker}, terdapat tiga pemutus:
+
+\begin{enumerate}
+  \item \textbf{Batas \istilah{thread}/proses}: \istilah{Producer} selesai sebelum \istilah{Consumer} mulai, sehingga konteks di memori \istilah{Producer} sudah hilang.
+  \item \textbf{Batas waktu}: pesan bisa menunggu di antrean dari milidetik hingga berjam-jam.
+  \item \textbf{Perantara pihak ketiga}: \istilah{broker} hanya menyimpan dan meneruskan \istilah{byte}; ia tidak memahami \istilah{tracing}.
+\end{enumerate}
+
+Satu-satunya ``jembatan'' yang ikut berpindah bersama pesan adalah \textbf{metadata pesan itu sendiri}. Pada AMQP, metadata tersebut adalah tabel \code{headers} di dalam \code{BasicProperties}; pada Kafka, \istilah{Record Headers}. Karena itu, konteks wajib di-\istilah{inject} ke sana secara eksplisit.
+
+% ---------------------------------------------------------------
+\section{RabbitMQ, AMQP, dan Dead Letter Queue}
+
+\textbf{RabbitMQ} adalah \istilah{message broker} \istilah{open-source} yang mengimplementasikan protokol \textbf{AMQP 0-9-1} \cite{rabbitmq-docs}. Alur dasarnya: \istilah{Producer} mempublikasikan pesan ke sebuah \istilah{exchange} dengan \istilah{routing key}, \istilah{exchange} merutekan pesan ke satu atau lebih \istilah{queue}, lalu \istilah{Consumer} mengambil pesan dari \istilah{queue} dan mengirim \istilah{acknowledgement}.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  part/.style={draw=#1,fill=#1!8,rounded corners=3pt,font=\sffamily\scriptsize,align=left,text width=9cm,inner sep=5pt,line width=0.8pt}]
+  \node[part=ugmblue] (props) {\textbf{BasicProperties (metadata)}\\
+    \texttt{content\_type = "application/json"}\quad \texttt{delivery\_mode = 2}\\
+    \texttt{message\_id = "14ae0e2f-..."}\quad \texttt{timestamp = 1796413\ldots}\\
+    \textbf{\texttt{headers = \{}}\\
+    \quad\colorbox{ugmgold!30}{\texttt{"traceparent": "00-68a6e436...03750c29-8a6d74fc4e9c0dc7-03"}}\\
+    \quad\texttt{"x-published-at-ms": 1796413...}\quad\textbf{\texttt{\}}}};
+  \node[part=okgreen,below=0.15cm of props] (body) {\textbf{Body (payload)}\\\texttt{\{"order\_id": "ORD-1001", "item": "Buku Diktat Scalable", "amount": 150000\}}};
+  \node[draw=codegrey,dashed,rounded corners=4pt,fit=(props)(body),inner sep=6pt,label={[font=\sffamily\scriptsize\bfseries]above:Pesan AMQP}] {};
+\end{tikzpicture}
+\caption{Struktur pesan AMQP. Konteks \istilah{trace} menumpang pada tabel \code{headers}, terpisah dari isi pesan bisnis.}
+\label{fig:amqp}
+\end{figure}
+
+\paragraph{Acknowledgement.} \istilah{Consumer} mengonfirmasi pesan dengan \code{basic\_ack} (berhasil, hapus dari antrean) atau menolaknya dengan \code{basic\_nack}. Bila ditolak dengan \code{requeue=False}, pesan \textbf{tidak dikembalikan} ke antrean.
+
+\paragraph{Dead Letter Exchange (DLX) dan Dead Letter Queue (DLQ).} Pesan yang ditolak hanya akan dipindahkan ke tempat penampungan bila antrean asal dikonfigurasi dengan argumen \code{x-dead-letter-exchange} \cite{rabbitmq-dlx}. Pesan lalu dirutekan ke \istilah{exchange} khusus (DLX) dan berakhir di antrean khusus (DLQ) untuk diinvestigasi atau diproses ulang. \textbf{Tanpa konfigurasi ini, pesan yang di-\istilah{nack} dengan \code{requeue=False} akan dibuang begitu saja} (hal ini menjadi salah satu perbaikan pada Bab~\ref{ch:implementasi}).
+
+\paragraph{Competing consumers.} Beberapa \istilah{instance} \istilah{Consumer} dapat berlangganan ke antrean yang sama; RabbitMQ membagikan pesan secara bergiliran (\istilah{round-robin}). Inilah cara standar melakukan \istilah{horizontal scaling} pada sisi pemroses pesan. Parameter \code{prefetch\_count} membatasi jumlah pesan yang belum di-\istilah{ack} per \istilah{consumer}.
+
+% ---------------------------------------------------------------
+\section{OpenTelemetry dan Jaeger}
+
+\textbf{OpenTelemetry} (OTel) adalah standar terbuka di bawah CNCF untuk menghasilkan dan mengirim data telemetri \cite{otel-docs}. Komponen yang digunakan dalam tugas ini:
+
+\begin{table}[H]
+\centering
+\caption{Komponen OpenTelemetry yang digunakan.}
+\label{tab:otel}
+\begin{tabularx}{\linewidth}{>{\bfseries}l L}
+\toprule
+\rowcolor{ugmlight} Komponen & Peran \\
+\midrule
+TracerProvider & ``Pabrik'' \istilah{tracer}; menyimpan \code{Resource} (identitas layanan, misalnya \code{service.name}). \\
+Tracer & Objek untuk membuat \istilah{span} (\code{start\_as\_current\_span}). \\
+Span & Unit kerja; dapat diberi atribut, \istilah{event}, status, dan \istilah{exception}. \\
+BatchSpanProcessor & Mengumpulkan \istilah{span} yang selesai dan mengirimnya secara berkelompok di \istilah{background}. \\
+OTLPSpanExporter & Mengirim \istilah{span} ke \istilah{backend} dengan protokol OTLP (gRPC port 4317). \\
+TraceContextTextMapPropagator & \istilah{Inject}/\istilah{extract} \istilah{header} W3C \code{traceparent} \& \code{tracestate}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\textbf{Jaeger} \cite{jaeger-docs} adalah \istilah{distributed tracing platform} \istilah{open-source} (CNCF \istilah{graduated}). Versi \istilah{all-in-one} menggabungkan \istilah{collector} (penerima OTLP), penyimpanan \istilah{in-memory}, \istilah{query service}, dan antarmuka web (port 16686) dalam satu \istilah{container}, sehingga cocok untuk pengembangan dan pembelajaran.
+
+% ---------------------------------------------------------------
+\section{Structured Logging dan Log Correlation}
+
+Log tradisional berupa teks bebas sulit dicari dan diolah mesin. \istilah{Structured logging} menulis setiap catatan sebagai objek terstruktur (umumnya JSON) dengan \istilah{field} yang konsisten. \textbf{Log correlation} menambahkan \code{trace\_id} dan \code{span\_id} ke setiap baris log, sehingga dari sebuah \istilah{span} di Jaeger kita dapat langsung menemukan baris log yang relevan, dan sebaliknya.
+
+% ---------------------------------------------------------------
+\section{Tail Latency, Persentil, dan Queueing Delay}
+
+Rata-rata latensi sering menyesatkan karena menyembunyikan pengalaman terburuk pengguna. Karena itu, digunakan \textbf{persentil}:
+
+\begin{itemize}
+  \item \textbf{P50 (median)}: 50\% permintaan selesai dalam waktu $\le$ nilai ini.
+  \item \textbf{P95}: 95\% permintaan selesai dalam waktu $\le$ nilai ini; 5\% sisanya lebih lambat.
+  \item \textbf{P99}: hanya 1\% permintaan yang lebih lambat. P95 dan P99 disebut \textbf{\istilah{tail latency}} \cite{dean-tail}.
+\end{itemize}
+
+Pada sistem asinkron, latensi \istilah{end-to-end} satu pesan dapat diuraikan sebagai:
+\begin{equation}
+T_{\text{end-to-end}} \;=\; T_{\text{HTTP+publish}} \;+\; \underbrace{T_{\text{queue}}}_{\text{menunggu di antrean}} \;+\; \underbrace{T_{\text{process}}}_{\text{span CONSUMER}}
+\label{eq:e2e}
+\end{equation}
+
+Bila laju pesan masuk $\lambda$ melebihi kapasitas pemrosesan $\mu$ (pesan/detik), antrean memanjang dan $T_{\text{queue}}$ tumbuh. Untuk lonjakan $N$ pesan yang tiba hampir bersamaan dan diproses oleh $c$ \istilah{consumer} dengan waktu proses rata-rata $\bar{s}$, pesan terakhir harus menunggu kira-kira:
+\begin{equation}
+T_{\text{queue,max}} \;\approx\; \frac{N \cdot \bar{s}}{c}
+\label{eq:drain}
+\end{equation}
+Persamaan~\eqref{eq:drain} akan digunakan pada Bab~\ref{ch:analisis} untuk memvalidasi hasil pengukuran.

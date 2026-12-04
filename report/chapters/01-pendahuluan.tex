@@ -1,0 +1,66 @@
+% ============================ BAB 1 ============================
+\chapter{Pendahuluan}
+\label{ch:pendahuluan}
+
+\section{Latar Belakang}
+
+Aplikasi modern jarang berdiri sebagai satu program tunggal. Sebuah toko daring, misalnya, memecah fungsinya menjadi banyak layanan kecil: layanan pesanan, layanan pembayaran, layanan notifikasi, dan seterusnya. Agar layanan-layanan ini tidak saling menunggu, mereka sering berkomunikasi secara \textbf{asinkron} melalui \istilah{message broker} seperti RabbitMQ atau Apache Kafka. Pola ini dikenal sebagai \istilah{Event-Driven Architecture} (EDA) dan menjadi fondasi sistem yang \istilah{scalable}: layanan pengirim tidak terhambat oleh layanan penerima, dan lonjakan beban dapat ``diredam'' oleh antrean.
+
+Namun, kemudahan ini membawa harga. Ketika \istilah{Producer} mempublikasikan pesan, \istilah{thread} eksekusinya langsung selesai dan membalas \istilah{client}. Pesan kemudian diambil oleh \istilah{Consumer} yang berjalan di proses lain, bahkan di mesin lain, pada waktu yang berbeda. Terjadi \textbf{pemutusan batas eksekusi} (\istilah{thread execution boundary}). Akibatnya, ketika terjadi masalah, misalnya notifikasi pelanggan terlambat 14 detik, \istilah{engineer} kesulitan menjawab pertanyaan sederhana: \emph{``Pesan ini berasal dari permintaan HTTP yang mana, dan di bagian mana waktunya habis?''}
+
+\begin{analogi}
+Bayangkan mengirim paket lewat jasa ekspedisi. Setiap paket memiliki \textbf{nomor resi} yang sama dari loket pengiriman hingga sampai di tangan penerima, sehingga posisinya selalu dapat dilacak. Sekarang bayangkan paket itu dititipkan ke sebuah gudang transit, tetapi \textbf{label resinya tidak ikut ditempel}. Petugas di kota tujuan menerima paket tanpa nomor resi: paket tetap sampai, tetapi riwayat perjalanannya hilang.
+
+Dalam sistem kita, \textbf{nomor resi} adalah \istilah{Trace ID}, \textbf{gudang transit} adalah RabbitMQ, dan \textbf{menempel label resi} adalah \istilah{context propagation} melalui \istilah{header} pesan.
+\end{analogi}
+
+\istilah{Distributed tracing} adalah teknik \istilah{observability} untuk merekam perjalanan sebuah permintaan melintasi banyak layanan sebagai satu kesatuan \istilah{trace}. Pada komunikasi HTTP, pustaka instrumentasi otomatis biasanya meneruskan konteks melalui \istilah{header} HTTP secara implisit. Pada komunikasi melalui \istilah{message broker}, konteks harus diteruskan secara \textbf{eksplisit}: disisipkan (\istilah{inject}) ke metadata pesan oleh \istilah{Producer}, lalu dibaca kembali (\istilah{extract}) oleh \istilah{Consumer}. Standar yang digunakan untuk format konteks ini adalah \textbf{W3C TraceContext} \cite{w3c-tracecontext}, dan pustaka yang mengimplementasikannya secara vendor-netral adalah \textbf{OpenTelemetry} \cite{otel-docs}.
+
+\section{Rumusan Masalah}
+
+\begin{enumerate}[label=\textbf{RM\arabic*.}, leftmargin=3.2em]
+  \item Bagaimana meneruskan konteks lacakan (\istilah{Trace ID} dan \istilah{Span ID}) dari \istilah{Producer} ke \istilah{Consumer} melalui RabbitMQ sesuai standar W3C TraceContext?
+  \item Bagaimana memastikan hierarki \istilah{parent--child span} terbentuk utuh, mulai dari \istilah{HTTP request} hingga pemrosesan pesan, dan dapat divisualisasikan di Jaeger UI?
+  \item Bagaimana mengorelasikan log aplikasi dengan \istilah{trace} serta menangani kegagalan pemrosesan pesan agar sistem tetap tangguh dan dapat dilacak?
+  \item Apa yang dapat dipelajari dari data \istilah{trace} mengenai \istilah{tail latency} (P95/P99), khususnya perbandingan antara waktu tunggu di antrean dan waktu pemrosesan aktual?
+\end{enumerate}
+
+\section{Tujuan}
+
+Sesuai tujuan pembelajaran pada lembar tugas, laporan ini bertujuan untuk:
+
+\begin{enumerate}[label=\textbf{T\arabic*.}, leftmargin=3.2em]
+  \item \textbf{Memahami prinsip} \istilah{distributed tracing} dan pelacakan alur eksekusi terdistribusi melalui skema \istilah{Trace ID} dan \istilah{Span ID} pada komunikasi asinkron berbasis \istilah{message broker}.
+  \item \textbf{Mengimplementasikan} \istilah{context propagation} secara mandiri sesuai W3C TraceContext menggunakan OpenTelemetry pada protokol AMQP (RabbitMQ).
+  \item \textbf{Memvisualisasikan dan menganalisis} hierarki \istilah{parent--child span} secara utuh, dari \istilah{HTTP request} hingga \istilah{Consumer}, melalui Jaeger UI.
+  \item \textbf{Menerapkan} korelasi log terstruktur dan penanganan \istilah{error} pada pemrosesan pesan asinkron.
+\end{enumerate}
+
+\section{Ruang Lingkup}
+
+\begin{itemize}
+  \item Bahasa pemrograman \textbf{Python 3.14} dengan OpenTelemetry SDK 1.45, Flask, dan pika.
+  \item \istilah{Message broker} \textbf{RabbitMQ 3} (protokol AMQP 0-9-1) dan \istilah{tracing backend} \textbf{Jaeger all-in-one}, keduanya dijalankan dengan Docker Compose pada satu mesin lokal (Windows 11).
+  \item Propagasi konteks dilakukan \textbf{secara manual} (tanpa \istilah{auto-instrumentation}) agar mekanismenya terlihat jelas, sesuai permintaan tugas.
+  \item Pengujian beban bersifat \istilah{local benchmark} untuk keperluan analisis perilaku, bukan pengukuran kapasitas produksi.
+\end{itemize}
+
+\section{Sistematika Laporan}
+
+\begin{center}
+\begin{tikzpicture}[node distance=0.25cm,
+  box/.style={draw=ugmblue,fill=ugmlight,rounded corners=3pt,minimum height=1.25cm,text width=2.05cm,align=center,font=\sffamily\scriptsize},
+  arr/.style={-{Stealth[length=2.2mm]},thick,ugmgold}]
+  \node[box] (b1) {\textbf{Bab 1}\\Pendahuluan};
+  \node[box,right=of b1] (b2) {\textbf{Bab 2}\\Landasan Teori};
+  \node[box,right=of b2] (b3) {\textbf{Bab 3}\\Perancangan};
+  \node[box,right=of b3] (b4) {\textbf{Bab 4}\\Implementasi};
+  \node[box,right=of b4] (b5) {\textbf{Bab 5}\\Pengujian \& Hasil};
+  \node[box,below=0.55cm of b4] (b6) {\textbf{Bab 6}\\Analisis};
+  \node[box,left=of b6] (b7) {\textbf{Bab 7}\\Kesimpulan};
+  \draw[arr] (b1)--(b2); \draw[arr] (b2)--(b3); \draw[arr] (b3)--(b4); \draw[arr] (b4)--(b5);
+  \draw[arr] (b5.south) |- (b6.east); \draw[arr] (b6)--(b7);
+\end{tikzpicture}
+\end{center}
+
+Bab~2 menjelaskan konsep yang diperlukan dengan bahasa sederhana. Bab~3 memaparkan rancangan sistem. Bab~4 membedah kode program baris demi baris. Bab~5 menyajikan bukti pengujian (tangkapan layar, tabel, grafik), dan Bab~6 menganalisis maknanya. Bab~7 menjawab setiap tujuan pembelajaran.

@@ -1,0 +1,98 @@
+% ============================ BAB 6 ============================
+\chapter{Analisis dan Pembahasan}
+\label{ch:analisis}
+
+\section{Mengapa Trace Dapat Tersambung Melintasi Message Broker?}
+
+Keberhasilan S1 bergantung pada tiga syarat yang semuanya terpenuhi dan terbukti:
+
+\begin{enumerate}
+  \item \textbf{Producer menulis konteks ke pesan.} \code{inject()} dipanggil saat \istilah{span} PRODUCER aktif, sehingga \code{traceparent} berisi \istilah{Trace ID} dan \istilah{Span ID} PRODUCER (Gambar~\ref{fig:jproducer}, Tabel~\ref{tab:chain}).
+  \item \textbf{Broker tidak mengubah \istilah{header}.} RabbitMQ memperlakukan \code{headers} sebagai metadata buram (\istilah{opaque}) dan meneruskannya apa adanya. Hal ini terbukti bahkan pada pesan yang di-\istilah{dead-letter}: \code{traceparent} di DLQ masih identik dengan aslinya (Gambar~\ref{fig:rmqmsg}).
+  \item \textbf{Consumer memakai konteks hasil ekstraksi sebagai \istilah{parent}.} Parameter \code{context=parent\_context} pada \code{start\_as\_current\_span} membuat \istilah{span} CONSUMER mewarisi \istilah{Trace ID} dan mencatat \istilah{Span ID} PRODUCER sebagai induknya.
+\end{enumerate}
+
+Skenario S5 berfungsi sebagai \istilah{control experiment}: kode, \istilah{broker}, dan pesan identik, tetapi syarat ketiga dihilangkan. Akibatnya, \val{np/broken_traces} dari \val{np/requests} transaksi terpecah menjadi dua \istilah{trace} yang tidak saling mengenal (Tabel~\ref{tab:nopropagation}). Perbandingan ini menunjukkan bahwa \istilah{trace} yang tersambung pada S1 memang \textbf{disebabkan} oleh \istilah{context propagation}, bukan kebetulan.
+
+\section{Queueing Delay versus Processing Time}
+
+Menggunakan Persamaan~\eqref{eq:e2e}, latensi \istilah{end-to-end} dapat diuraikan per komponen dari data \istilah{span}:
+
+\begin{itemize}
+  \item \textbf{Beban stabil (S4a).} Rata-rata \istilah{queueing delay} hanya \val{s/steady/queue_delay_ms/mean}~ms, sementara pemrosesan \val{s/steady/consumer_span_ms/mean}~ms. Pesan hampir tidak pernah menunggu karena laju kedatangan ($\approx$3 pesan/detik) lebih kecil daripada kapasitas \istilah{consumer} ($\approx 1/0{,}16 \approx 6$ pesan/detik). Hampir seluruh latensi adalah kerja nyata.
+  \item \textbf{Lonjakan (S4b).} 100 pesan tiba dalam $\approx$0,3 detik ($\approx$340 pesan/detik), jauh melampaui kapasitas $\approx$6 pesan/detik. Antrean menumpuk dan \istilah{queueing delay} menyumbang \textbf{\val{x/qd_share_burst}\%} dari rata-rata latensi \istilah{end-to-end}. Waktu pemrosesan per pesan \textbf{tidak berubah} (P50 \val{s/steady/consumer_span_ms/p50} vs \val{s/burst/consumer_span_ms/p50}~ms).
+\end{itemize}
+
+Gambar~\ref{fig:composition} memperlihatkan pola khas antrean FIFO: waktu tunggu tumbuh \textbf{linear} terhadap posisi pesan dalam antrean. Pesan ke-$k$ harus menunggu $k-1$ pesan di depannya selesai diproses.
+
+\subsection{Validasi dengan Model Antrean Sederhana}
+
+Persamaan~\eqref{eq:drain} memprediksi waktu tunggu pesan terakhir sebagai $N\bar{s}/c$. Tabel~\ref{tab:model} membandingkan prediksi tersebut dengan hasil pengukuran Jaeger.
+
+\begin{table}[H]
+\centering
+\caption{Prediksi model $N\bar{s}/c$ vs pengukuran.}
+\label{tab:model}
+\begin{tabular}{l c c c c}
+\toprule
+\rowcolor{ugmlight} \bfseries Skenario & $N$ & $c$ & \bfseries Prediksi (detik) & \bfseries \istilah{Queueing delay} maks. terukur (detik) \\
+\midrule
+S4b \istilah{burst} & 100 & 1 & \val{x/drain_burst} & \val{x/maxqd_burst} \\
+S6 \istilah{burst} & 100 & 3 & \val{x/drain_burst3} & \val{x/maxqd_burst3} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Prediksi dan pengukuran hanya berselisih beberapa persen. Selisih kecil tersebut wajar karena sebagian pesan sudah mulai diproses sebelum seluruh lonjakan selesai dikirim. Kesesuaian ini menunjukkan bahwa data \istilah{trace} yang dikumpulkan \textbf{akurat dan konsisten} dengan teori antrean.
+
+\section{Interpretasi Tail Latency (P95/P99)}
+
+\begin{konsep}[: Pelajaran utama dari data]
+Pada sistem asinkron, \istilah{tail latency} saat beban puncak \textbf{tidak ditentukan oleh seberapa lambat kode}, melainkan oleh \textbf{posisi pesan di dalam antrean} dibandingkan dengan kapasitas pemrosesan.
+\end{konsep}
+
+\begin{itemize}
+  \item Pada S4b, P99 \istilah{end-to-end} mencapai \val{s/burst/e2e_ms/p99}~ms, sekitar \textbf{64 kali} lebih tinggi daripada saat beban stabil (\val{s/steady/e2e_ms/p99}~ms), padahal P99 \istilah{processing} hampir sama (\val{s/burst/consumer_span_ms/p99} vs \val{s/steady/consumer_span_ms/p99}~ms).
+  \item Mengoptimalkan kode \istilah{consumer}, misalnya memangkas pemrosesan 10\%, hanya mengurangi P99 secara proporsional. Sebaliknya, menambah \istilah{consumer} (S6) memotong P99 menjadi \val{s/burst3/e2e_ms/p99}~ms, yaitu \textbf{\val{x/p99_speedup}$\times$ lebih cepat}, mendekati percepatan ideal 3$\times$ untuk tiga \istilah{instance}.
+  \item Pembagian pesan pada S6 hampir sempurna (Gambar~\ref{fig:instances}) berkat \code{prefetch\_count=1}: setiap \istilah{instance} hanya mengambil pesan baru setelah selesai dengan pesan sebelumnya.
+\end{itemize}
+
+Kesimpulan ini hanya dapat diambil karena satu \istilah{trace} memuat \istilah{span} dari kedua sisi antrean. Tanpa \istilah{context propagation} (S5), Jaeger hanya menunjukkan \istilah{span} CONSUMER berdurasi $\approx$160~ms yang terlihat ``sehat''. Waktu tunggu belasan detik yang dialami pengguna menjadi \textbf{tidak terlihat}.
+
+\section{Temuan Tambahan di Sisi Producer}
+
+Tabel~\ref{tab:latency} juga menunjukkan bahwa median durasi \istilah{span} \code{publish\_order\_created} naik dari \val{s/steady/publish_span_ms/p50}~ms (\istilah{steady}) menjadi \val{s/burst/publish_span_ms/p50}~ms (\istilah{burst}). Penyebabnya adalah \istilah{lock contention}: 20 \istilah{thread} Flask berbagi satu \code{BlockingConnection} yang dilindungi \code{threading.Lock}, sehingga publikasi dilakukan bergantian. Respons HTTP tetap cepat (P99 \val{s/burst/http_latency_ms/p99}~ms), tetapi temuan ini menunjukkan titik sumbat (\istilah{bottleneck}) berikutnya bila beban terus bertambah. Opsi perbaikannya antara lain \istilah{connection/channel pool}, \istilah{publisher} asinkron (misalnya \code{aio-pika}), atau menjalankan beberapa \istilah{worker} Order Service. Temuan ini juga muncul langsung dari data \istilah{span}, tanpa \istilah{profiler} tambahan.
+
+\begin{catatan}[: Nilai queueing delay minimum negatif]
+Pada skenario \istilah{burst}, nilai minimum \istilah{queueing delay} tercatat sedikit negatif (\val{s/burst/queue_delay_ms/min}~ms). Hal ini \textbf{bukan} kesalahan pengukuran. \istilah{Span} PRODUCER baru berakhir setelah \code{basic\_publish} kembali \emph{dan} setelah atribut, \istilah{event}, serta log selesai ditulis. Saat \istilah{thread} \istilah{Producer} sedang menunggu giliran CPU atau GIL, \istilah{Consumer} di proses lain sudah dapat menerima dan mulai memproses pesan. Karena itu, \istilah{span} CONSUMER dapat dimulai beberapa milidetik \emph{sebelum} \istilah{span} PRODUCER resmi ditutup. Pada sistem multi-mesin, perbedaan jam (\istilah{clock skew}) juga dapat menimbulkan efek serupa; Jaeger menyediakan fitur \istilah{clock skew adjustment} untuk kasus tersebut. Untuk analisis yang lebih presisi, atribut \code{messaging.queue\_delay\_ms} (berdasarkan \istilah{header} \code{x-published-at-ms}) juga direkam pada setiap \istilah{span} CONSUMER.
+\end{catatan}
+
+\section{Penanganan Error dan Ketahanan Sistem}
+
+Skenario S2 menunjukkan bahwa kegagalan tetap \textbf{terlacak} dan \textbf{tidak hilang}:
+
+\begin{itemize}
+  \item \textbf{Keterlacakan}: \istilah{span} gagal tetap berada dalam \istilah{trace} yang sama dengan \istilah{HTTP request} asalnya, ditandai merah, dan memuat \istilah{stack trace}. Dari \code{order\_id} di DLQ, pengembang dapat membaca \code{traceparent} dan langsung membuka \istilah{trace} terkait di Jaeger.
+  \item \textbf{Ketahanan}: \code{requeue=False} mencegah \istilah{poison message}, yaitu pesan rusak yang terus dikembalikan ke antrean dan diproses ulang tanpa henti sehingga memblokir pesan lain. Pesan dipindah ke DLQ, sehingga antrean utama tetap mengalir (antrean utama kosong di akhir pengujian, Gambar~\ref{fig:rmqqueues}).
+\end{itemize}
+
+Untuk sistem produksi, strategi ini dapat dikembangkan lebih jauh dengan membedakan dua jenis kegagalan. \textbf{Kegagalan permanen} (misalnya \code{amount=0}) langsung dikirim ke DLQ. \textbf{Kegagalan sementara} (misalnya \istilah{timeout} SMTP) dicoba ulang beberapa kali dengan jeda bertahap (\istilah{retry with exponential backoff}), misalnya memakai antrean tunda dengan TTL, sebelum akhirnya masuk DLQ. \istilah{Consumer} juga perlu bersifat \istilah{idempotent}, karena RabbitMQ menjamin pengiriman \istilah{at-least-once}.
+
+\section{Keterbatasan}
+
+\begin{itemize}
+  \item Seluruh komponen berjalan pada \textbf{satu mesin}, sehingga latensi jaringan dan \istilah{clock skew} antarmesin tidak terwakili.
+  \item Jaeger \istilah{all-in-one} menyimpan data \istilah{in-memory} (hilang saat \istilah{restart}) dan merekam 100\% \istilah{trace} (tanpa \istilah{sampling}). Kedua hal ini tidak cocok untuk produksi.
+  \item Beban pemrosesan disimulasikan dengan \code{sleep} 50--250~ms. Beban nyata dapat memiliki distribusi yang lebih lebar (\istilah{heavy-tailed}).
+  \item Flask \istilah{development server} digunakan sebagai \istilah{HTTP server}; di produksi sebaiknya memakai Gunicorn/uWSGI.
+\end{itemize}
+
+\section{Saran Pengembangan}
+
+\begin{enumerate}
+  \item \textbf{Apache Kafka}: mekanismenya identik. \code{traceparent} di-\istilah{inject} ke \istilah{Kafka Record Headers} (\istilah{list} pasangan \code{(str, bytes)}) dan di-\istilah{extract} di \istilah{consumer} memakai \istilah{getter} khusus.
+  \item \textbf{OpenTelemetry Collector}: menempatkan \istilah{collector} di antara aplikasi dan Jaeger untuk \istilah{batching}, \istilah{tail-based sampling} (misalnya menyimpan semua \istilah{trace} yang \istilah{error} atau lambat), dan ekspor ke banyak \istilah{backend}.
+  \item \textbf{Auto-instrumentation}: paket \code{opentelemetry-\allowbreak instrumentation-\allowbreak flask} dan \code{opentelemetry-\allowbreak instrumentation-\allowbreak pika} dapat melakukan propagasi otomatis. Implementasi manual pada tugas ini justru membantu memahami apa yang dilakukan pustaka tersebut di balik layar.
+  \item \textbf{Span links}: untuk \istilah{consumer} yang memproses pesan secara \istilah{batch}, \istilah{semantic conventions} menyarankan \istilah{span link} ke banyak konteks \istilah{producer}, bukan satu \istilah{parent}.
+  \item \textbf{Metrics dan alert}: menambahkan metrik kedalaman antrean dan usia pesan tertua sebagai pemicu \istilah{autoscaling} \istilah{consumer} (misalnya dengan KEDA pada Kubernetes), karena S6 menunjukkan bahwa menambah \istilah{consumer} sangat efektif menekan P99.
+\end{enumerate}

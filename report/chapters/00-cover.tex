@@ -1,0 +1,46 @@
+% ============================ COVER ============================
+\begin{titlepage}
+\thispagestyle{empty}
+\begin{tikzpicture}[remember picture,overlay]
+  % pita atas
+  \fill[ugmblue] (current page.north west) rectangle ([yshift=-1.1cm]current page.north east);
+  \fill[ugmgold] ([yshift=-1.1cm]current page.north west) rectangle ([yshift=-1.25cm]current page.north east);
+  % blok bawah institusi
+  \fill[ugmblue] ([yshift=6.1cm]current page.south west) rectangle (current page.south east);
+  \fill[ugmgold] ([yshift=6.1cm]current page.south west) rectangle ([yshift=6.25cm]current page.south east);
+  % motif trace (span bar) dekoratif
+  \begin{scope}[shift={([xshift=-6.2cm,yshift=-2.1cm]current page.north east)},opacity=0.9]
+    \fill[ugmblue,rounded corners=1.5pt] (0,0) rectangle (5.2,0.22);
+    \fill[ugmblue2,rounded corners=1.5pt] (0.5,-0.4) rectangle (2.4,-0.18);
+    \fill[ugmgold,rounded corners=1.5pt] (2.2,-0.8) rectangle (5.0,-0.58);
+  \end{scope}
+  \node[anchor=south,text width=16cm,align=center,text=white,font=\sffamily]
+    at ([yshift=1.3cm]current page.south) {%
+      {\large\bfseries DEPARTEMEN ILMU KOMPUTER DAN ELEKTRONIKA}\\[3pt]
+      {\large\bfseries FAKULTAS MATEMATIKA DAN ILMU PENGETAHUAN ALAM}\\[3pt]
+      {\large\bfseries UNIVERSITAS GADJAH MADA}\\[3pt]
+      {\normalsize YOGYAKARTA}\\[8pt]
+      {\color{ugmgold}\Large\bfseries 2026}};
+\end{tikzpicture}
+
+\vspace*{1.3cm}
+\begin{center}
+  {\sffamily\large\color{ugmgold}\bfseries\MakeUppercase{Laporan Tugas Mandiri}}\\[2pt]
+  {\sffamily\normalsize\color{codegrey}Pengembangan Perangkat Lunak Scalable \textbullet\ PACS262521 (3 sks)}\\[0.9cm]
+
+  {\sffamily\fontsize{22}{27}\selectfont\bfseries\color{ugmblue}
+   Implementasi End-to-End Distributed Tracing pada Pipeline Komunikasi Asinkron (Message Broker)\par}
+  \vspace{0.45cm}
+  {\sffamily\large\color{black!70}OpenTelemetry \,\textbullet\, W3C TraceContext \,\textbullet\, RabbitMQ \,\textbullet\, Jaeger\par}
+
+  \vspace{1.0cm}
+  \includegraphics[width=4.3cm]{logo-ugm.png}
+  \vspace{0.9cm}
+
+  {\sffamily\normalsize\color{codegrey}Disusun oleh:}\\[4pt]
+  {\sffamily\Large\bfseries Ridlo Fanata Wicaksana}\\[2pt]
+  {\sffamily\large 26/591572/NPA/20034}\\[0.7cm]
+  {\sffamily\normalsize\color{codegrey}Dosen Pengampu:}\\[4pt]
+  {\sffamily\large\bfseries I Gede Mujiyatna, S.Kom., M.Kom.}
+\end{center}
+\end{titlepage}

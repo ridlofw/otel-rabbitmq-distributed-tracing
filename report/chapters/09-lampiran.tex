@@ -1,0 +1,94 @@
+% ============================ LAMPIRAN ============================
+\chapter{Cara Menjalankan Ulang Eksperimen}
+\label{app:run}
+
+\begin{lstlisting}[style=plain,caption={Langkah menjalankan proyek dari nol (Windows PowerShell).},label={lst:run}]
+# 0. Prasyarat: Docker Desktop (running), Python 3.10+, Git
+git clone https://github.com/<username>/otel-rabbitmq-distributed-tracing.git
+cd otel-rabbitmq-distributed-tracing
+
+# 1. Infrastruktur
+docker compose up -d                       # Jaeger :16686, RabbitMQ :15672 (guest/guest)
+
+# 2. Dependensi Python
+python -m venv .venv
+.\.venv\Scripts\pip install -r requirements.txt
+
+# 3a. Mode manual (2 terminal terpisah)
+.\.venv\Scripts\python src\order_service.py           # terminal 1 -> http://localhost:8000
+.\.venv\Scripts\python src\notification_service.py    # terminal 2
+.\scripts\send_sample_requests.ps1                    # terminal 3 (happy path)
+.\scripts\send_sample_requests.ps1 -Error             # pesan gagal -> DLQ
+
+# 3b. Mode otomatis: seluruh skenario S1-S6 + analisis + grafik
+powershell -ExecutionPolicy Bypass -File .\scripts\run_all_scenarios.ps1
+
+# 4. Laporan
+cd report; latexmk -pdf main.tex
+\end{lstlisting}
+
+\begin{table}[H]
+\centering
+\caption{Alamat layanan.}
+\begin{tabular}{l l l}
+\toprule
+\rowcolor{ugmlight} \bfseries Layanan & \bfseries Alamat & \bfseries Keterangan \\
+\midrule
+Order Service & \url{http://localhost:8000/orders} & \code{POST}, JSON \\
+Jaeger UI & \url{http://localhost:16686} & pilih \istilah{service} \code{order-service} \\
+RabbitMQ Management & \url{http://localhost:15672} & \code{guest} / \code{guest} \\
+OTLP gRPC & \code{localhost:4317} & tujuan \istilah{exporter} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\chapter{Kode Sumber Lengkap}
+\label{app:code}
+
+\section{\texttt{src/telemetry.py}}
+\lstinputlisting[caption={src/telemetry.py (lengkap)},label={lst:fulltelemetry}]{\srcdir/telemetry.py}
+
+\section{\texttt{src/order\_service.py}}
+\lstinputlisting[caption={src/order\_service.py (lengkap)},label={lst:fullorder}]{\srcdir/order_service.py}
+
+\section{\texttt{src/notification\_service.py}}
+\lstinputlisting[caption={src/notification\_service.py (lengkap)},label={lst:fullnotif}]{\srcdir/notification_service.py}
+
+\section{\texttt{scripts/load\_test.py}}
+\lstinputlisting[caption={scripts/load\_test.py},label={lst:fullload}]{\scriptdir/load_test.py}
+
+\chapter{Glosarium}
+\label{app:glosarium}
+
+\begin{small}
+\begin{tabularx}{\linewidth}{>{\bfseries}p{3.6cm} L}
+\toprule
+\rowcolor{ugmlight} Istilah & Arti sederhana \\
+\midrule
+AMQP & \istilah{Advanced Message Queuing Protocol}; protokol yang dipakai RabbitMQ. \\
+Acknowledgement (ack) & Konfirmasi dari \istilah{consumer} bahwa pesan sudah selesai diproses sehingga boleh dihapus dari antrean. \\
+Carrier & ``Wadah'' teks tempat konteks disisipkan, misalnya \istilah{header} HTTP atau \istilah{header} pesan. \\
+Consumer & Layanan yang membaca dan memproses pesan dari antrean. \\
+Context propagation & Meneruskan identitas \istilah{trace} dari satu proses ke proses lain. \\
+DLX / DLQ & \istilah{Dead Letter Exchange/Queue}; jalur dan antrean penampung pesan yang gagal. \\
+End-to-end latency & Total waktu dari \istilah{request} masuk hingga pesan selesai diproses. \\
+Exporter & Komponen yang mengirim data telemetri ke \istilah{backend} (di sini OTLP ke Jaeger). \\
+Inject / Extract & Menulis konteks ke \istilah{carrier} / membaca konteks dari \istilah{carrier}. \\
+Jaeger & Aplikasi untuk menyimpan dan menampilkan \istilah{trace}. \\
+Message broker & Perantara yang menampung dan meneruskan pesan antar layanan (RabbitMQ, Kafka). \\
+Observability & Kemampuan memahami kondisi internal sistem dari data yang dikeluarkannya. \\
+OpenTelemetry (OTel) & Standar dan pustaka terbuka untuk menghasilkan \istilah{trace}, metrik, dan log. \\
+OTLP & \istilah{OpenTelemetry Protocol}, format pengiriman telemetri. \\
+P50 / P95 / P99 & Persentil: batas waktu yang dipenuhi oleh 50\% / 95\% / 99\% \istilah{request}. \\
+Prefetch & Jumlah maksimum pesan belum di-\istilah{ack} yang boleh dipegang satu \istilah{consumer}. \\
+Producer & Layanan yang mengirim pesan ke \istilah{broker}. \\
+Queueing delay & Lama pesan menunggu di antrean sebelum diproses. \\
+Root span & \istilah{Span} pertama dalam \istilah{trace}, tanpa \istilah{parent}. \\
+Span / Span ID & Satu unit kerja dalam \istilah{trace} / identitas 64-bit-nya. \\
+SpanKind & Peran \istilah{span}: SERVER, CLIENT, PRODUCER, CONSUMER, INTERNAL. \\
+Tail latency & Latensi pada ekor distribusi (P95/P99), yaitu pengalaman pengguna yang paling lambat. \\
+Trace / Trace ID & Seluruh perjalanan satu transaksi / identitas 128-bit-nya. \\
+traceparent & \istilah{Header} W3C berformat \code{version-traceid-parentid-flags}. \\
+\bottomrule
+\end{tabularx}
+\end{small}

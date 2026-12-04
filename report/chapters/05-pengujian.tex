@@ -1,0 +1,358 @@
+% ============================ BAB 5 ============================
+\chapter{Pengujian dan Hasil}
+\label{ch:pengujian}
+
+Seluruh skenario dijalankan secara berurutan oleh \code{scripts/run\_all\_scenarios.ps1} dari kondisi bersih (Jaeger di-\istilah{restart}, antrean dikosongkan). Gambar~\ref{fig:runall} adalah keluaran asli eksekusi tersebut; seluruh tangkapan layar pada bab ini berasal dari eksekusi yang sama.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{t06_run_all_scenarios.png}
+\caption{Keluaran \code{run\_all\_scenarios.ps1}: semua \istilah{trace} ditemukan dan utuh, semua log cocok, dan 5/5 \istilah{trace} terputus pada mode tanpa propagasi.}
+\label{fig:runall}
+\end{figure}
+
+\begin{center}
+\begin{minipage}{0.32\linewidth}\statcard{\val{t/complete}/\val{t/requests}}{trace utuh (3 span, parent benar)}{ugmblue}\end{minipage}\hfill
+\begin{minipage}{0.32\linewidth}\statcard{\val{t/log_match}/\val{t/requests}}{log JSON cocok dengan Jaeger}{okgreen}\end{minipage}\hfill
+\begin{minipage}{0.32\linewidth}\statcard{\val{q/order_notifications.dlq/messages}}{pesan di DLQ (sesuai 7 pesan gagal)}{errred}\end{minipage}
+\end{center}
+
+% ------------------------------------------------------------------
+\section{S1 --- Happy Path: Satu Trace Utuh Lintas Dua Layanan}
+\label{sec:s1}
+
+Permintaan dikirim persis seperti contoh pada lembar tugas (payload \code{ORD-1001}, ``Buku Diktat Scalable'', 150.000). \istilah{Order Service} langsung membalas \code{202 Accepted} beserta \code{trace\_id} (Gambar~\ref{fig:curl}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{t02_curl_requests.png}
+\caption{Respons HTTP untuk S1 (\code{ORD-1001}) dan S2 (\code{ORD-1002}). \istilah{Client} langsung menerima \code{trace\_id}.}
+\label{fig:curl}
+\end{figure}
+
+\subsection{Verifikasi di Jaeger UI}
+
+Mengikuti langkah validasi soal (pilih \istilah{Service} \code{order-service}, klik \istilah{Find Traces}), setiap \istilah{trace} tampil dengan \textbf{3 \istilah{span}} dan \textbf{2 layanan} (Gambar~\ref{fig:jsearch}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{01_jaeger_search.png}
+\caption{Hasil pencarian Jaeger untuk \code{order-service}: setiap \istilah{trace} memiliki 3 \istilah{span} dari \code{order-service} dan \code{notification-service}.}
+\label{fig:jsearch}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{02_jaeger_trace_timeline.png}
+\caption{\istilah{Timeline trace} \code{ORD-1001}: \code{POST /orders} (SERVER) $\to$ \code{publish\_order\_created} (PRODUCER) $\to$ \code{process\_notification} (CONSUMER, \code{notification-service}).}
+\label{fig:jtimeline}
+\end{figure}
+
+Hierarki pada Gambar~\ref{fig:jtimeline} sesuai dengan tiga \istilah{span} yang \textbf{wajib} terbentuk menurut butir 3.4.5 lembar tugas. Rincian atribut \istilah{span} CONSUMER (Gambar~\ref{fig:jconsumer}) memperlihatkan \code{span.kind=consumer}, nilai \code{traceparent} yang diterima, serta \istilah{queueing delay}. Rincian \istilah{span} PRODUCER (Gambar~\ref{fig:jproducer}) memperlihatkan \istilah{event} \code{trace\_context.injected} berisi nilai yang sama.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{03_jaeger_consumer_span_detail.png}
+\caption{Atribut \istilah{span} \code{process\_notification}: \code{span.kind=consumer}, \code{messaging.header.traceparent}, \code{messaging.queue\_delay\_ms}, dan \code{order.id}.}
+\label{fig:jconsumer}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{04_jaeger_producer_span_detail.png}
+\caption{Atribut dan \istilah{event} \istilah{span} \code{publish\_order\_created}: \istilah{event} \code{trace\_context.injected} merekam \code{traceparent} yang ditempel ke pesan.}
+\label{fig:jproducer}
+\end{figure}
+
+\subsection{Bukti Rantai Parent--Child dari Log}
+
+Log kedua layanan memungkinkan kita menelusuri rantai identitas secara manual (Gambar~\ref{fig:logorder} dan \ref{fig:logconsumer}). Tabel~\ref{tab:chain} merangkumnya: \code{parent-id} pada \code{traceparent} \textbf{sama persis} dengan \istilah{Span ID} PRODUCER, dan seluruh \istilah{span} berbagi \istilah{Trace ID} yang sama.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{t03_order_service_log.png}
+\caption{Log JSON Order Service untuk \code{ORD-1001}: log ``Order received'' berada di \istilah{root span}, log ``Order event published'' berada di \istilah{span} PRODUCER dan memuat \code{traceparent}.}
+\label{fig:logorder}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Rantai identitas \istilah{trace} untuk \code{ORD-1001} (data asli).}
+\label{tab:chain}
+\small
+\begin{tabularx}{\linewidth}{l l >{\ttfamily}l L}
+\toprule
+\rowcolor{ugmlight} \bfseries Span & \bfseries Layanan & \normalfont\bfseries Span ID & \bfseries Parent \\
+\midrule
+POST /orders (SERVER) & order-service & 4a66c831bdb0a862 & -- (\istilah{root}) \\
+publish\_order\_created (PRODUCER) & order-service & \val{x/tp_parent} & \texttt{4a66c831bdb0a862} \\
+process\_notification (CONSUMER) & notification-service & \val{s/happy/example/consumer_span_id} & \texttt{\val{x/tp_parent}} (dari \code{traceparent}) \\
+\midrule
+\multicolumn{4}{l}{\textbf{Trace ID bersama}: \texttt{\val{x/tp_trace}}} \\
+\multicolumn{4}{l}{\textbf{traceparent di header AMQP}: \texttt{\val{s/happy/example/traceparent_header}}} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.49\linewidth}\centering\includegraphics[width=\linewidth]{06_jaeger_trace_graph.png}\caption{\istilah{Trace Graph}}\end{subfigure}\hfill
+\begin{subfigure}{0.49\linewidth}\centering\includegraphics[width=\linewidth]{07_jaeger_system_architecture.png}\caption{\istilah{System Architecture} (DAG)}\end{subfigure}
+\caption{Jaeger menurunkan peta ketergantungan \code{order-service} $\to$ \code{notification-service} langsung dari data \istilah{trace}. Angka 308 pada panah adalah jumlah pemanggilan, yaitu \val{t/requests} pesan yang dianalisis ditambah \code{ORD-1002}. Peta ini hanya dapat terbentuk karena konteks berhasil dipropagasikan.}
+\label{fig:jgraph}
+\end{figure}
+
+\begin{hasil}[ S1]
+Satu \istilah{HTTP request} menghasilkan \textbf{satu \istilah{trace} berkelanjutan} berisi 3 \istilah{span} dengan \istilah{SpanKind} SERVER, PRODUCER, dan CONSUMER lintas dua layanan. Durasi \istilah{end-to-end} \val{s/happy/e2e_ms/max}~ms, dengan \istilah{queueing delay} \val{s/happy/queue_delay_ms/max}~ms.
+\end{hasil}
+
+% ------------------------------------------------------------------
+\section{S2 --- Error Path, StatusCode.ERROR, dan DLQ}
+\label{sec:s2}
+
+Tujuh pesan sengaja dibuat gagal: \code{ORD-1002} (dikirim via \code{curl}, \code{amount=0}) dan enam pesan \code{ORD-ERR-0001..0006} yang bergantian memicu \code{amount=0} atau \code{simulate\_error=true} (kegagalan \istilah{downstream} SMTP tersimulasi).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{05_jaeger_error_trace.png}
+\caption{\istilah{Trace} \code{ORD-1002}: \istilah{span} CONSUMER ditandai \istilah{error} (\code{otel.status\_code=ERROR}, \code{error=true}) dan memuat \istilah{event} \code{exception} lengkap dengan tipe dan pesan kesalahan.}
+\label{fig:jerror}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{t04_consumer_log.png}
+\caption{Log JSON Notification Service: satu log \code{INFO} (S1) dan log \code{ERROR} (S2) dengan \code{error\_type} dan \code{routed\_to: DLQ}; semuanya membawa \code{trace\_id} dan \code{span\_id}.}
+\label{fig:logconsumer}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{\istilah{Trace} pesan gagal skenario S2 (\istilah{batch} \code{load\_test.py}); \istilah{trace} tetap utuh 3 \istilah{span} meskipun gagal.}
+\label{tab:errors}
+\small
+\begin{tabular}{l l c l l}
+\toprule
+\rowcolor{ugmlight} \bfseries Order & \bfseries Trace ID & \bfseries Span & \bfseries Status & \bfseries Span ID CONSUMER \\
+\midrule
+\inputrows{generated/error_table.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+Di sisi RabbitMQ, antrean utama memiliki fitur \code{DLX} dan \code{DLK} (Gambar~\ref{fig:rmqargs}), dan seluruh pesan gagal berakhir di \code{order\_notifications.dlq} (Gambar~\ref{fig:rmqqueues}). Isi pesan di DLQ (Gambar~\ref{fig:rmqmsg}) masih memuat \istilah{header} \code{traceparent} asli, ditambah \istilah{header} \code{x-death} dari RabbitMQ. Artinya, pesan gagal tetap dapat dilacak kembali ke \istilah{trace} asalnya.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{11_rabbitmq_queues.png}
+\caption{Daftar antrean RabbitMQ: antrean utama kosong (semua pesan selesai diproses) dan DLQ berisi \val{q/order_notifications.dlq/messages} pesan gagal.}
+\label{fig:rmqqueues}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{13_rabbitmq_main_queue_args.png}
+\caption[Argumen \istilah{dead-letter} pada antrean utama.]{Argumen antrean \code{order\_notifications}: \code{x-dead-letter-exchange} dan \code{x-dead-letter-routing-key}.}
+\label{fig:rmqargs}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{12_rabbitmq_dlq_message.png}
+\caption{Pesan di DLQ: \istilah{header} \code{traceparent} dan \code{x-published-at-ms} tetap utuh, ditambah \code{x-death} (alasan \code{rejected}, antrean asal).}
+\label{fig:rmqmsg}
+\end{figure}
+
+\begin{hasil}[ S2]
+\val{s/error/consumer_errors} dari \val{s/error/requests} pesan pada \istilah{batch} S2 (ditambah \code{ORD-1002}) tercatat sebagai \istilah{span} \code{ERROR} dengan \istilah{exception event}, menghasilkan log \code{ERROR} yang berkorelasi, dan \textbf{\val{q/order_notifications.dlq/messages} pesan} tersimpan di DLQ. \istilah{Header} \istilah{trace} terbukti dipertahankan oleh \istilah{broker}, bahkan ketika pesan di-\istilah{dead-letter}.
+\end{hasil}
+
+% ------------------------------------------------------------------
+\section{S3 --- Korelasi Log Terstruktur dengan Jaeger}
+\label{sec:s3}
+
+Untuk setiap \istilah{trace}, \code{analyze\_traces.py} mencari baris log Notification Service dengan \code{trace\_id} yang sama, lalu membandingkan \code{span\_id} log dengan \istilah{Span ID} \istilah{span} CONSUMER di Jaeger. Tabel~\ref{tab:corr} menampilkan contoh dari setiap skenario.
+
+\begin{table}[H]
+\centering
+\caption{Contoh korelasi log JSON dengan Jaeger (2 sampel per skenario).}
+\label{tab:corr}
+\scriptsize
+\begin{tabular}{l l l l l l c}
+\toprule
+\rowcolor{ugmlight} \bfseries Skenario & \bfseries Order & \bfseries Trace ID & \bfseries Span ID (Jaeger) & \bfseries span\_id (log) & \bfseries Level & \bfseries Cocok \\
+\midrule
+\inputrows{generated/corr_table.tex}
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{hasil}[ S3]
+\textbf{\val{t/log_match} dari \val{t/requests}} pesan (100\%) memiliki baris log dengan \code{trace\_id} \emph{dan} \code{span\_id} yang identik dengan data Jaeger. Hal ini memenuhi butir 3.4.7 lembar tugas.
+\end{hasil}
+
+% ------------------------------------------------------------------
+\section{S4 --- Beban Stabil vs Lonjakan (Tail Latency)}
+\label{sec:s4}
+
+\begin{table}[H]
+\centering
+\caption{Statistik latensi (ms) skenario S4a (\istilah{steady}) dan S4b (\istilah{burst}), 1 \istilah{consumer}, 100 pesan masing-masing.}
+\label{tab:latency}
+\small
+\begin{tabular}{l l r r r r r}
+\toprule
+\rowcolor{ugmlight} \bfseries Metrik & \bfseries Skenario & \bfseries Mean & \bfseries P50 & \bfseries P95 & \bfseries P99 & \bfseries Max \\
+\midrule
+\multirow{2}{*}{Respons HTTP ke \istilah{client}} & Steady & \val{s/steady/http_latency_ms/mean} & \val{s/steady/http_latency_ms/p50} & \val{s/steady/http_latency_ms/p95} & \val{s/steady/http_latency_ms/p99} & \val{s/steady/http_latency_ms/max} \\
+ & Burst & \val{s/burst/http_latency_ms/mean} & \val{s/burst/http_latency_ms/p50} & \val{s/burst/http_latency_ms/p95} & \val{s/burst/http_latency_ms/p99} & \val{s/burst/http_latency_ms/max} \\
+\midrule
+\multirow{2}{*}{\code{POST /orders} (SERVER)} & Steady & \val{s/steady/root_span_ms/mean} & \val{s/steady/root_span_ms/p50} & \val{s/steady/root_span_ms/p95} & \val{s/steady/root_span_ms/p99} & \val{s/steady/root_span_ms/max} \\
+ & Burst & \val{s/burst/root_span_ms/mean} & \val{s/burst/root_span_ms/p50} & \val{s/burst/root_span_ms/p95} & \val{s/burst/root_span_ms/p99} & \val{s/burst/root_span_ms/max} \\
+\midrule
+\multirow{2}{*}{\code{publish\_order\_created}} & Steady & \val{s/steady/publish_span_ms/mean} & \val{s/steady/publish_span_ms/p50} & \val{s/steady/publish_span_ms/p95} & \val{s/steady/publish_span_ms/p99} & \val{s/steady/publish_span_ms/max} \\
+ & Burst & \val{s/burst/publish_span_ms/mean} & \val{s/burst/publish_span_ms/p50} & \val{s/burst/publish_span_ms/p95} & \val{s/burst/publish_span_ms/p99} & \val{s/burst/publish_span_ms/max} \\
+\midrule
+\multirow{2}{*}{\textbf{Queueing delay}} & Steady & \val{s/steady/queue_delay_ms/mean} & \val{s/steady/queue_delay_ms/p50} & \val{s/steady/queue_delay_ms/p95} & \val{s/steady/queue_delay_ms/p99} & \val{s/steady/queue_delay_ms/max} \\
+ & Burst & \cellcolor{goldlight}\val{s/burst/queue_delay_ms/mean} & \cellcolor{goldlight}\val{s/burst/queue_delay_ms/p50} & \cellcolor{goldlight}\val{s/burst/queue_delay_ms/p95} & \cellcolor{goldlight}\val{s/burst/queue_delay_ms/p99} & \cellcolor{goldlight}\val{s/burst/queue_delay_ms/max} \\
+\midrule
+\multirow{2}{*}{\code{process\_notification}} & Steady & \val{s/steady/consumer_span_ms/mean} & \val{s/steady/consumer_span_ms/p50} & \val{s/steady/consumer_span_ms/p95} & \val{s/steady/consumer_span_ms/p99} & \val{s/steady/consumer_span_ms/max} \\
+ & Burst & \val{s/burst/consumer_span_ms/mean} & \val{s/burst/consumer_span_ms/p50} & \val{s/burst/consumer_span_ms/p95} & \val{s/burst/consumer_span_ms/p99} & \val{s/burst/consumer_span_ms/max} \\
+\midrule
+\multirow{2}{*}{\textbf{End-to-end}} & Steady & \val{s/steady/e2e_ms/mean} & \val{s/steady/e2e_ms/p50} & \val{s/steady/e2e_ms/p95} & \val{s/steady/e2e_ms/p99} & \val{s/steady/e2e_ms/max} \\
+ & Burst & \cellcolor{goldlight}\val{s/burst/e2e_ms/mean} & \cellcolor{goldlight}\val{s/burst/e2e_ms/p50} & \cellcolor{goldlight}\val{s/burst/e2e_ms/p95} & \cellcolor{goldlight}\val{s/burst/e2e_ms/p99} & \cellcolor{goldlight}\val{s/burst/e2e_ms/max} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+{\footnotesize\textit{Definisi}: \istilah{queueing delay} = waktu mulai \istilah{span} CONSUMER $-$ waktu selesai \istilah{span} PRODUCER; \istilah{end-to-end} = waktu selesai \istilah{span} CONSUMER $-$ waktu mulai \istilah{root span}. Persentil dihitung dengan metode \istilah{nearest-rank}.}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{latency_composition_steady.png}\\[2pt]
+\includegraphics[width=\linewidth]{latency_composition_burst.png}
+\caption{Komposisi latensi per pesan. Atas: beban stabil, hampir seluruh waktu adalah pemrosesan (biru). Bawah: lonjakan, waktu tunggu di antrean (emas) tumbuh linear seiring urutan pesan.}
+\label{fig:composition}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{08_jaeger_burst_trace.png}
+\caption{\istilah{Trace} pesan ke-100 pada skenario \istilah{burst} di Jaeger: celah panjang antara \code{publish\_order\_created} dan \code{process\_notification} adalah waktu pesan menunggu di antrean.}
+\label{fig:jburst}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.49\linewidth}\centering\includegraphics[width=\linewidth]{http_vs_e2e_burst.png}\caption{Respons HTTP vs penyelesaian pesan}\label{fig:httpvse2e}\end{subfigure}\hfill
+\begin{subfigure}{0.49\linewidth}\centering\includegraphics[width=\linewidth]{span_durations.png}\caption{Durasi tiap \istilah{span}}\label{fig:spandur}\end{subfigure}
+\caption{(a) \istilah{Client} tetap dibalas dalam puluhan milidetik meskipun pemrosesan asinkron berlangsung hingga belasan detik. (b) Durasi \istilah{span} CONSUMER relatif sama pada kedua skenario; \istilah{span} SERVER/PRODUCER membesar saat \istilah{burst}.}
+\end{figure}
+
+% ------------------------------------------------------------------
+\section{S5 --- Pembanding: Tanpa Context Propagation}
+\label{sec:s5}
+
+\istilah{Consumer} dijalankan ulang dengan opsi \code{-{}-no-propagation} sehingga \istilah{header} \code{traceparent} diabaikan. Lima pesan dikirim.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{09_jaeger_broken_trace_producer.png}
+\caption{\istilah{Trace} milik \istilah{Producer} (\code{ORD-NOP-0001}) hanya berisi 2 \istilah{span}; \istilah{span} CONSUMER ``hilang''.}
+\label{fig:jbroken1}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{10_jaeger_broken_trace_consumer.png}
+\caption{\istilah{Span} CONSUMER untuk pesan yang sama muncul sebagai \istilah{trace} \textbf{terpisah} (\istilah{orphan}) dengan \istilah{Trace ID} lain dan tanpa \istilah{parent}.}
+\label{fig:jbroken2}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{t05_consumer_nopropagation_log.png}
+\caption[Log \istilah{consumer} pada mode tanpa propagasi.]{Log \istilah{consumer} pada mode tanpa propagasi: \code{trace\_id} di log (\texttt{\val{np/example/consumer_trace_id}}) berbeda dengan \code{trace\_id} yang diterima \istilah{client} (\texttt{\val{np/example/producer_trace_id}}).}
+\label{fig:lognp}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Perbandingan dengan dan tanpa \istilah{context propagation}.}
+\label{tab:nopropagation}
+\begin{tabularx}{\linewidth}{L C C}
+\toprule
+\rowcolor{ugmlight} \bfseries Aspek & \bfseries Dengan propagasi (S1) & \bfseries Tanpa propagasi (S5) \\
+\midrule
+Jumlah \istilah{trace} per transaksi & 1 & 2 (terpisah) \\
+\istilah{Span} pada \istilah{trace} \istilah{Producer} & 3 & \val{np/example/producer_trace_spans} \\
+\istilah{Span} CONSUMER punya \istilah{parent} & Ya (PRODUCER) & Tidak (\istilah{root} baru) \\
+\code{trace\_id} log \istilah{consumer} = \code{trace\_id} \istilah{client} & Ya & Tidak \\
+Peta ketergantungan layanan di Jaeger & Terbentuk & Tidak terbentuk \\
+Transaksi terputus & 0 & \textbf{\val{np/broken_traces} dari \val{np/requests}} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ------------------------------------------------------------------
+\section{S6 --- Horizontal Scaling dengan Tiga Consumer}
+\label{sec:s6}
+
+Lonjakan yang identik dengan S4b (100 \istilah{request}, 20 konkuren) diulang dengan \textbf{tiga \istilah{instance}} Notification Service yang berlangganan ke antrean yang sama (\istilah{competing consumers}).
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.42\linewidth}\centering\includegraphics[width=\linewidth]{consumer_instances_burst3.png}\caption{Pembagian pesan}\label{fig:instances}\end{subfigure}\hfill
+\begin{subfigure}{0.56\linewidth}\centering\includegraphics[width=\linewidth]{latency_composition_burst3.png}\caption{Komposisi latensi (skala sama dengan Gambar~\ref{fig:composition} bawah)}\end{subfigure}
+\caption{Skenario S6: RabbitMQ membagi pesan hampir merata ke tiga \istilah{instance} (berdasarkan atribut \code{service.instance.id} pada \istilah{trace}), dan puncak waktu tunggu turun sekitar tiga kali lipat.}
+\label{fig:s6}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\linewidth]{percentiles_comparison.png}\\[2pt]
+\includegraphics[width=0.9\linewidth]{cdf_e2e.png}
+\caption{Perbandingan persentil dan CDF latensi \istilah{end-to-end} untuk tiga kondisi. Waktu pemrosesan nyaris konstan; yang berubah drastis adalah waktu tunggu di antrean.}
+\label{fig:percentiles}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Ringkasan P95/P99 (ms) untuk tiga kondisi.}
+\label{tab:p99}
+\begin{tabular}{l r r r r r r}
+\toprule
+\rowcolor{ugmlight} & \multicolumn{2}{c}{\bfseries Queueing delay} & \multicolumn{2}{c}{\bfseries Processing} & \multicolumn{2}{c}{\bfseries End-to-end} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+\bfseries Kondisi & P95 & P99 & P95 & P99 & P95 & P99 \\
+\midrule
+Steady, 1 \istilah{consumer} & \val{s/steady/queue_delay_ms/p95} & \val{s/steady/queue_delay_ms/p99} & \val{s/steady/consumer_span_ms/p95} & \val{s/steady/consumer_span_ms/p99} & \val{s/steady/e2e_ms/p95} & \val{s/steady/e2e_ms/p99} \\
+Burst, 1 \istilah{consumer} & \val{s/burst/queue_delay_ms/p95} & \val{s/burst/queue_delay_ms/p99} & \val{s/burst/consumer_span_ms/p95} & \val{s/burst/consumer_span_ms/p99} & \val{s/burst/e2e_ms/p95} & \val{s/burst/e2e_ms/p99} \\
+Burst, 3 \istilah{consumer} & \val{s/burst3/queue_delay_ms/p95} & \val{s/burst3/queue_delay_ms/p99} & \val{s/burst3/consumer_span_ms/p95} & \val{s/burst3/consumer_span_ms/p99} & \val{s/burst3/e2e_ms/p95} & \val{s/burst3/e2e_ms/p99} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ------------------------------------------------------------------
+\section{Rekapitulasi Verifikasi terhadap Lembar Tugas}
+
+\begin{table}[H]
+\centering
+\caption{Pemenuhan langkah validasi butir 3.4 lembar tugas.}
+\label{tab:checklist}
+\small
+\begin{tabularx}{\linewidth}{c L l c}
+\toprule
+\rowcolor{ugmlight} \bfseries Butir & \bfseries Langkah & \bfseries Bukti & \bfseries Status \\
+\midrule
+3.4.1 & Order \& Notification Service dijalankan terpisah & Gbr.~\ref{fig:logorder}, \ref{fig:logconsumer} & \textcolor{okgreen}{\faCheckCircle} \\
+3.4.2 & Mengirim \istilah{HTTP request} pengujian & Gbr.~\ref{fig:curl}, \ref{fig:runall} & \textcolor{okgreen}{\faCheckCircle} \\
+3.4.3 & Membuka Jaeger UI (\code{localhost:16686}) & Gbr.~\ref{fig:jsearch} & \textcolor{okgreen}{\faCheckCircle} \\
+3.4.4 & \istilah{Service} \code{order-service} $\to$ \istilah{Find Traces} & Gbr.~\ref{fig:jsearch} & \textcolor{okgreen}{\faCheckCircle} \\
+3.4.5 & Hierarki 3 \istilah{span} (SERVER, PRODUCER, CONSUMER) & Gbr.~\ref{fig:jtimeline}, Tabel~\ref{tab:chain} & \textcolor{okgreen}{\faCheckCircle} \\
+3.4.6 & Evaluasi P95/P99, \istilah{queueing delay} vs eksekusi & Tabel~\ref{tab:latency}, \ref{tab:p99}; Bab~\ref{ch:analisis} & \textcolor{okgreen}{\faCheckCircle} \\
+3.4.7 & \code{trace\_id} log = \istilah{Trace ID} Jaeger & Tabel~\ref{tab:corr} & \textcolor{okgreen}{\faCheckCircle} \\
+2 & \istilah{Error}: \code{StatusCode.ERROR}, \istilah{exception}, DLQ & Gbr.~\ref{fig:jerror}, \ref{fig:rmqmsg} & \textcolor{okgreen}{\faCheckCircle} \\
+\bottomrule
+\end{tabularx}
+\end{table}

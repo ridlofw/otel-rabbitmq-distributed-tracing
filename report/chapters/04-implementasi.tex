@@ -1,0 +1,159 @@
+% ============================ BAB 4 ============================
+\chapter{Implementasi}
+\label{ch:implementasi}
+
+\section{Lingkungan Pengembangan}
+
+\begin{table}[H]
+\centering
+\caption{Spesifikasi perangkat keras dan perangkat lunak.}
+\label{tab:env}
+\begin{tabularx}{\linewidth}{>{\bfseries}l L}
+\toprule
+\rowcolor{ugmlight} Komponen & Versi / Spesifikasi \\
+\midrule
+Sistem operasi & Microsoft Windows 11 Pro \\
+Prosesor / RAM & Intel Core i7-13650HX / 20 GB \\
+Container runtime & Docker Engine 29.8, Docker Compose v5.5 \\
+Bahasa & Python 3.14.2 (\istilah{virtual environment} \code{.venv}) \\
+OpenTelemetry & \code{opentelemetry-api}/\code{sdk}/\code{exporter-otlp-proto-grpc} 1.45.3 \\
+Pustaka aplikasi & Flask 3.1.3, pika 1.5.1, requests 2.34.2, matplotlib 3.11.2 \\
+Infrastruktur & \code{rabbitmq:3-management}, \code{jaegertracing/all-in-one:latest} \\
+Penyusunan laporan & \LaTeX\ (MiKTeX, \code{pdflatex} + \code{latexmk}) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Struktur Repositori}
+
+Proyek disusun sebagai repositori Git yang siap diunggah ke GitHub dengan nama \code{otel-rabbitmq-distributed-tracing}:
+
+\begin{lstlisting}[style=plain,caption={Struktur direktori proyek.},label={lst:tree}]
+otel-rabbitmq-distributed-tracing/
+|-- docker-compose.yml          # Jaeger + RabbitMQ
+|-- requirements.txt            # dependensi Python (versi dikunci)
+|-- src/
+|   |-- telemetry.py            # tracer, logger JSON, topologi DLQ
+|   |-- order_service.py        # Producer (Flask)
+|   `-- notification_service.py # Consumer (pika)
+|-- scripts/
+|   |-- run_all_scenarios.ps1   # S1-S6 + analisis, satu perintah
+|   |-- send_sample_requests.ps1
+|   |-- load_test.py            # generator beban
+|   |-- analyze_traces.py       # Jaeger API -> statistik, grafik
+|   `-- render_terminal.py      # keluaran terminal -> gambar
+|-- results/                    # logs/, data/, charts/
+|-- docs/screenshots/           # Jaeger, RabbitMQ, terminal
+`-- report/                     # sumber LaTeX + PDF laporan
+\end{lstlisting}
+
+\section{Infrastruktur: Docker Compose}
+
+Berkas \code{docker-compose.yml} mengikuti spesifikasi lembar tugas dengan dua penyesuaian kecil: atribut \code{version} dihapus karena sudah usang pada Docker Compose v2+ (menimbulkan peringatan), serta ditambahkan \code{healthcheck} dan \code{restart} pada RabbitMQ.
+
+\lstinputlisting[style=yml,caption={docker-compose.yml},label={lst:compose}]{../docker-compose.yml}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.92\linewidth]{t01_docker_compose_ps.png}
+\caption{Kedua \istilah{container} berjalan; RabbitMQ berstatus \istilah{healthy}.}
+\label{fig:dockerps}
+\end{figure}
+
+\section{Modul Bersama: \texttt{telemetry.py}}
+
+Agar kedua layanan konsisten, konfigurasi OpenTelemetry, \istilah{logger}, dan topologi antrean diletakkan dalam satu modul.
+
+\subsection{Inisialisasi Tracer}
+
+\lstinputlisting[firstline=50,lastline=74,firstnumber=50,caption={Inisialisasi \istilah{TracerProvider} dengan \istilah{Resource} (\code{telemetry.py}).},label={lst:setup}]{\srcdir/telemetry.py}
+
+\begin{itemize}
+  \item \textbf{Baris 60--67}: \code{Resource} memberi identitas layanan. \code{service.name} inilah yang muncul pada \istilah{dropdown} ``Service'' di Jaeger; \code{service.instance.id} membedakan beberapa proses \istilah{consumer}.
+  \item \textbf{Baris 70}: \istilah{exporter} OTLP gRPC menuju \code{localhost:4317} (port \istilah{collector} Jaeger).
+  \item \textbf{Baris 72}: \code{BatchSpanProcessor} mengirim \istilah{span} secara berkelompok di \istilah{thread} latar sehingga tidak memperlambat \istilah{request}. Jeda dibuat 1 detik agar \istilah{span} cepat terlihat saat demo.
+\end{itemize}
+
+\begin{perbaikan}[ \#1: Resource service.name]
+Kode contoh soal memanggil \code{TracerProvider()} \textbf{tanpa} \code{Resource}. Akibatnya kedua layanan dilaporkan sebagai \code{unknown\_service} dan langkah validasi soal ``\emph{pilih Service: order-service}'' tidak dapat dilakukan, serta Jaeger tidak dapat membedakan \istilah{span} milik \istilah{Producer} dan \istilah{Consumer}. Perbaikannya adalah menambahkan \code{Resource.create(\{"service.name": ...\})}.
+\end{perbaikan}
+
+\subsection{Formatter Log JSON Otomatis}
+
+\lstinputlisting[firstline=80,lastline=105,firstnumber=80,caption={Formatter log yang otomatis menyisipkan \code{trace\_id} dan \code{span\_id} (\code{telemetry.py}).},label={lst:formatter}]{\srcdir/telemetry.py}
+
+Pada contoh soal, \code{trace\_id} dan \code{span\_id} harus diteruskan manual ke fungsi \code{log\_structured(...)}. Implementasi ini memakai \code{trace.get\_current\_span()} (baris 92) sehingga \textbf{setiap} pemanggilan \code{logger.info/error} di dalam \istilah{span} otomatis berkorelasi. Format heksadesimal \code{032x}/\code{016x} (baris 99--100) sama persis dengan yang ditampilkan Jaeger.
+
+\subsection{Topologi Antrean dan DLQ}
+
+\lstinputlisting[firstline=131,lastline=148,firstnumber=131,caption={Deklarasi DLX, DLQ, dan antrean utama (\code{telemetry.py}).},label={lst:topology}]{\srcdir/telemetry.py}
+
+\begin{perbaikan}[ \#2: Dead Letter Queue yang sesungguhnya]
+Kode contoh soal memanggil \code{basic\_nack(requeue=False)} dengan komentar ``\emph{lempar ke Dead Letter Queue}'', tetapi antrean dideklarasikan tanpa argumen \code{x-dead-letter-exchange}. Menurut dokumentasi RabbitMQ \cite{rabbitmq-dlx}, pesan yang ditolak pada antrean seperti itu \textbf{dibuang}. Implementasi ini mendeklarasikan DLX dan DLQ (baris 138--140) serta memasang argumen \istilah{dead-letter} pada antrean utama (baris 144--147), sehingga pesan gagal benar-benar tersimpan dan dapat diinvestigasi (dibuktikan pada Subbab~\ref{sec:s2}).
+\end{perbaikan}
+
+\section{Producer: Order Service}
+
+\lstinputlisting[firstline=99,lastline=161,firstnumber=99,caption={\istilah{Handler} \code{POST /orders}: \istilah{root span}, \istilah{producer span}, dan \istilah{inject} (\code{order\_service.py}).},label={lst:producer}]{\srcdir/order_service.py}
+
+Penjelasan alur:
+\begin{enumerate}
+  \item \textbf{Baris 102}: \code{start\_as\_current\_span("POST /orders", kind=SERVER)} membuat \istilah{root span}. Karena belum ada konteks induk, OpenTelemetry membangkitkan \textbf{Trace ID baru}. \istilah{Span} ini juga dijadikan \istilah{span} ``aktif'' (\istilah{current}).
+  \item \textbf{Baris 103--115}: atribut HTTP dan bisnis (\code{order.id}) ditambahkan untuk memudahkan pencarian di Jaeger.
+  \item \textbf{Baris 118}: \istilah{span} kedua \code{publish\_order\_created} (PRODUCER) dibuat \emph{di dalam} blok \istilah{root span}, sehingga otomatis menjadi anaknya.
+  \item \textbf{Baris 122}: \code{propagator.inject(carrier=headers)} membaca \istilah{span} aktif (PRODUCER) lalu menulis \code{headers["traceparent"] = "00-<trace\_id>-<span\_id\_producer>-03"}. Inilah inti \istilah{manual context propagation}.
+  \item \textbf{Baris 123}: stempel waktu publikasi ditambahkan untuk menghitung \istilah{queueing delay}.
+  \item \textbf{Baris 125--132}: atribut \istilah{semantic conventions messaging} dan \istilah{event} \code{trace\_context.injected} yang merekam nilai \code{traceparent} sebagai bukti di Jaeger.
+  \item \textbf{Baris 134--142}: bila \istilah{broker} tidak tersedia, \istilah{exception} direkam pada kedua \istilah{span} dan \istilah{client} menerima \code{503}.
+  \item \textbf{Baris 149--161}: balasan \code{202 Accepted} (bukan \code{200}/\code{201}) karena pemrosesan dilanjutkan secara asinkron; \code{trace\_id} ikut dikembalikan agar \istilah{client} dapat melacak transaksinya.
+\end{enumerate}
+
+\lstinputlisting[firstline=50,lastline=95,firstnumber=50,caption={Kelas \code{RabbitPublisher}: koneksi AMQP yang dipakai ulang (\code{order\_service.py}).},label={lst:publisher}]{\srcdir/order_service.py}
+
+\begin{perbaikan}[ \#3: Koneksi AMQP per request]
+Contoh soal membuka dan menutup koneksi RabbitMQ pada \textbf{setiap} \istilah{request} (\code{BlockingConnection(...)} lalu \code{connection.close()}). Pembukaan koneksi AMQP melibatkan \istilah{handshake} TCP dan protokol yang mahal. Implementasi ini memakai satu koneksi yang dipakai ulang (baris 62--66) dan dilindungi \code{threading.Lock} karena \code{BlockingConnection} tidak \istilah{thread-safe}, dengan satu kali \istilah{retry} bila koneksi terputus. Pada pengujian, \istilah{span} PRODUCER pertama (yang membuka koneksi) memakan $\approx$\val{s/happy/publish_span_ms/max}~ms, sedangkan publikasi berikutnya hanya $\approx$\val{s/steady/publish_span_ms/p50}~ms (median).
+\end{perbaikan}
+
+\begin{catatan}[: Port 8000]
+Lembar tugas memakai port 5000. Pada laptop pengujian, port 5000 termasuk \istilah{excluded port range} Windows (dipakai proses \istilah{System}), sehingga Flask gagal \istilah{bind} dengan pesan \emph{``An attempt was made to access a socket in a way forbidden by its access permissions''}. Port default diubah ke \textbf{8000} dan dapat diatur melalui variabel lingkungan \code{ORDER\_SERVICE\_PORT}.
+\end{catatan}
+
+\section{Consumer: Notification Service}
+
+\lstinputlisting[firstline=79,lastline=140,firstnumber=79,caption={Fungsi \code{callback}: \istilah{extract}, \istilah{consumer span}, log, dan penanganan \istilah{error} (\code{notification\_service.py}).},label={lst:consumer}]{\srcdir/notification_service.py}
+
+Penjelasan alur:
+\begin{enumerate}
+  \item \textbf{Baris 83}: \istilah{header} pesan AMQP diambil sebagai \istilah{carrier} (\istilah{dictionary}).
+  \item \textbf{Baris 89}: \code{propagator.extract(carrier=headers)} membaca \code{traceparent} lalu membangun objek \code{Context} yang berisi \istilah{span} jarak jauh (\istilah{remote span}) milik PRODUCER.
+  \item \textbf{Baris 92--94}: \istilah{span} \code{process\_notification} dibuat dengan \code{context=parent\_context} dan \code{kind=CONSUMER}. Parameter \code{context} inilah yang menyambungkan \istilah{span} ke \istilah{trace} \istilah{Producer}. Tanpa parameter ini, OpenTelemetry akan membuat \istilah{trace} baru.
+  \item \textbf{Baris 86--87}: mode pembanding \code{-{}-no-propagation} sengaja mengabaikan \istilah{header} untuk membuktikan apa yang terjadi bila propagasi tidak dilakukan (skenario S5).
+  \item \textbf{Baris 95--108}: \istilah{queueing delay} dihitung dari selisih waktu terima dan \code{x-published-at-ms}, lalu dicatat sebagai atribut bersama nilai \code{traceparent} yang diterima.
+  \item \textbf{Baris 113--126}: jalur sukses: notifikasi dikirim (simulasi 50--250 ms), atribut durasi dicatat, log \code{INFO} (otomatis berisi \code{trace\_id}/\code{span\_id}), lalu \code{basic\_ack}.
+  \item \textbf{Baris 128--139}: jalur gagal: \code{record\_exception} menambahkan \istilah{event} \code{exception} (tipe, pesan, \istilah{stack trace}); \code{set\_status(StatusCode.ERROR)} menandai \istilah{span} merah di Jaeger; log \code{ERROR}; lalu \code{basic\_nack(requeue=False)} sehingga RabbitMQ memindahkan pesan ke DLQ.
+  \item \textbf{Baris 140}: keluar dari blok \code{with} secara otomatis mengakhiri (\istilah{end}) \istilah{span}, baik saat sukses maupun gagal.
+\end{enumerate}
+
+\begin{konsep}[: Mengapa \texttt{with} penting?]
+Pola \code{with tracer.start\_as\_current\_span(...)} menjamin \istilah{span} selalu diakhiri dan konteks aktif selalu dipulihkan, bahkan bila terjadi \istilah{exception}. Selain itu, secara \istilah{default} OpenTelemetry juga otomatis merekam \istilah{exception} yang lolos dari blok \code{with}. Di sini \istilah{exception} ditangkap secara eksplisit agar pesan dapat di-\istilah{nack} dengan benar.
+\end{konsep}
+
+Validasi bisnis yang memicu kegagalan didefinisikan secara eksplisit agar skenario \istilah{error} dapat direproduksi:
+
+\lstinputlisting[firstline=69,lastline=76,firstnumber=69,caption={Simulasi pengiriman notifikasi dan pemicu kegagalan (\code{notification\_service.py}).},label={lst:sendnotif}]{\srcdir/notification_service.py}
+
+Bagian \code{start\_consumer} mengatur \code{basic\_qos(prefetch\_count=1)} sehingga setiap \istilah{consumer} hanya memegang satu pesan yang belum di-\istilah{ack}. Pengaturan ini membuat pembagian pesan antar-\istilah{instance} adil saat \istilah{scaling} dan membuat antrean terlihat jelas saat lonjakan.
+
+\section{Perangkat Pengujian dan Analisis Otomatis}
+
+Untuk menjamin hasil dapat direproduksi, seluruh pengujian diotomatisasi:
+
+\begin{itemize}
+  \item \code{run\_all\_scenarios.ps1}: me-\istilah{restart} Jaeger (penyimpanan \istilah{in-memory} dikosongkan), mengosongkan antrean, menjalankan kedua layanan sebagai proses latar, mengeksekusi S1--S6 secara berurutan, lalu memanggil analisis.
+  \item \code{load\_test.py}: mengirim \istilah{request} secara sekuensial atau konkuren (\code{ThreadPoolExecutor}) dan mencatat \code{trace\_id} dari setiap respons ke CSV.
+  \item \code{analyze\_traces.py}: untuk setiap \code{trace\_id}, mengambil \istilah{trace} dari \textbf{Jaeger HTTP API} (\code{/api/traces/\{id\}}), memverifikasi struktur (3 \istilah{span}, \istilah{parent} yang benar, \istilah{SpanKind} yang benar, 2 layanan), menghitung durasi dan persentil, mencocokkan log JSON, membuat grafik, dan menulis berkas \code{report/generated/numbers.tex}.
+\end{itemize}
+
+\begin{hasil}[: Angka di laporan ini tidak diketik manual]
+Semua angka hasil pengukuran pada laporan ini (misalnya \val{s/burst/e2e_ms/p99}~ms) dimasukkan melalui makro \LaTeX\ yang dihasilkan otomatis oleh \code{analyze\_traces.py} dari data Jaeger. Dengan demikian, laporan selalu konsisten dengan data mentah di \code{results/data/}.
+\end{hasil}

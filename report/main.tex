@@ -1,0 +1,218 @@
+% =====================================================================
+%  Laporan Tugas Mandiri Observability
+%  Implementasi End-to-End Distributed Tracing pada Pipeline
+%  Komunikasi Asinkron (Message Broker)
+%  Ridlo Fanata Wicaksana - 26/591572/NPA/20034
+%  Compile: latexmk -pdf main.tex
+% =====================================================================
+\documentclass[11pt,a4paper,oneside]{report}
+
+% ---------------------------------------------------------------------
+% Bahasa, font, tata letak
+% ---------------------------------------------------------------------
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[indonesian]{babel}
+\addto\captionsindonesian{\renewcommand{\bibname}{Daftar Pustaka}}
+\usepackage{lmodern}
+\usepackage[scaled=0.92]{helvet}      % judul sans-serif
+\usepackage[scaled=0.95]{inconsolata} % kode
+\usepackage{microtype}
+\usepackage[a4paper,top=2.6cm,bottom=2.6cm,left=2.7cm,right=2.4cm,headheight=15pt]{geometry}
+\usepackage{setspace}
+\setstretch{1.18}
+\setlength{\parskip}{0.45em}
+\setlength{\parindent}{0pt}
+
+% ---------------------------------------------------------------------
+% Warna tema (biru & emas UGM)
+% ---------------------------------------------------------------------
+\usepackage[table,dvipsnames]{xcolor}
+\definecolor{ugmblue}{HTML}{0A3D7A}
+\definecolor{ugmblue2}{HTML}{2E6DB4}
+\definecolor{ugmlight}{HTML}{E8F0FA}
+\definecolor{ugmgold}{HTML}{D9A21B}
+\definecolor{goldlight}{HTML}{FDF5E2}
+\definecolor{okgreen}{HTML}{1E8449}
+\definecolor{oklight}{HTML}{E9F7EF}
+\definecolor{errred}{HTML}{C0392B}
+\definecolor{errlight}{HTML}{FDEDEC}
+\definecolor{violet}{HTML}{6C3483}
+\definecolor{violetlight}{HTML}{F4ECF7}
+\definecolor{codebg}{HTML}{F7F9FC}
+\definecolor{codegrey}{HTML}{6B7785}
+\definecolor{jaegerteal}{HTML}{3F8FA7}
+
+% ---------------------------------------------------------------------
+% Paket umum
+% ---------------------------------------------------------------------
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage[font=small,labelfont={bf,color=ugmblue},labelsep=period]{caption}
+\usepackage{subcaption}
+\usepackage{booktabs,tabularx,multirow,makecell,array}
+\usepackage{enumitem}
+\setlist{itemsep=0.15em,topsep=0.3em}
+\usepackage{amsmath,amssymb}
+\usepackage{fontawesome5}
+\usepackage{eso-pic}
+\usepackage{calc}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,shapes.misc,shapes.multipart,fit,backgrounds,calc,shadows.blur,decorations.pathreplacing}
+\usepackage[most]{tcolorbox}
+\usepackage{listings}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{tocloft}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{colorlinks=true,linkcolor=ugmblue,urlcolor=ugmblue2,citecolor=ugmblue2,
+  pdftitle={Laporan Tugas Mandiri Observability - Distributed Tracing pada Message Broker},
+  pdfauthor={Ridlo Fanata Wicaksana}}
+\usepackage{xurl}
+
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{C}{>{\centering\arraybackslash}X}
+\renewcommand{\arraystretch}{1.25}
+
+% ---------------------------------------------------------------------
+% Judul bab & sub-bab
+% ---------------------------------------------------------------------
+\titleformat{\chapter}[display]
+  {\normalfont\sffamily\color{ugmblue}}
+  {\begin{tikzpicture}[baseline]
+     \node[fill=ugmblue,text=white,font=\sffamily\bfseries\Large,minimum width=1.6cm,minimum height=1.1cm,rounded corners=3pt]{\thechapter};
+     \node[anchor=west,font=\sffamily\large\color{ugmgold}] at (1.0,0) {\MakeUppercase{\chaptertitlename}};
+   \end{tikzpicture}}
+  {0.6em}
+  {\Huge\bfseries}
+  [\vspace{-0.4em}{\color{ugmgold}\rule{\textwidth}{1.6pt}}]
+\titleformat{name=\chapter,numberless}[display]
+  {\normalfont\sffamily\color{ugmblue}}{}{0pt}{\Huge\bfseries}[\vspace{-0.4em}{\color{ugmgold}\rule{\textwidth}{1.6pt}}]
+\titlespacing*{\chapter}{0pt}{-1.2cm}{1.4em}
+\titleformat{\section}{\normalfont\sffamily\Large\bfseries\color{ugmblue}}{\thesection}{0.8em}{}
+\titleformat{\subsection}{\normalfont\sffamily\large\bfseries\color{ugmblue2}}{\thesubsection}{0.8em}{}
+\titleformat{\subsubsection}{\normalfont\sffamily\normalsize\bfseries\color{black!80}}{\thesubsubsection}{0.8em}{}
+\setcounter{secnumdepth}{3}
+\setcounter{tocdepth}{2}
+
+\renewcommand{\cfttoctitlefont}{\Huge\bfseries\sffamily\color{ugmblue}}
+\renewcommand{\cftloftitlefont}{\Huge\bfseries\sffamily\color{ugmblue}}
+\renewcommand{\cftlottitlefont}{\Huge\bfseries\sffamily\color{ugmblue}}
+\renewcommand{\cftchapfont}{\sffamily\bfseries}
+\renewcommand{\cftchappagefont}{\sffamily\bfseries}
+
+% ---------------------------------------------------------------------
+% Header & footer
+% ---------------------------------------------------------------------
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\chaptermark}[1]{\markboth{\thechapter.\ #1}{}}
+\fancyhead[L]{\sffamily\small\color{ugmblue}\leftmark}
+\fancyhead[R]{\sffamily\small\color{codegrey}Distributed Tracing pada Message Broker}
+\fancyfoot[L]{\sffamily\scriptsize\color{codegrey}Ridlo Fanata Wicaksana \textbullet\ 26/591572/NPA/20034}
+\fancyfoot[R]{\sffamily\small\bfseries\color{ugmblue}\thepage}
+\renewcommand{\headrule}{{\color{ugmgold}\hrule height 0.8pt}}
+\fancypagestyle{plain}{\fancyhf{}\fancyfoot[R]{\sffamily\small\bfseries\color{ugmblue}\thepage}\renewcommand{\headrulewidth}{0pt}}
+
+% ---------------------------------------------------------------------
+% Kotak penjelasan
+% ---------------------------------------------------------------------
+\tcbset{base/.style={enhanced,breakable,boxrule=0pt,leftrule=3.5pt,arc=2pt,
+  left=10pt,right=10pt,top=6pt,bottom=6pt,fonttitle=\sffamily\bfseries,
+  coltitle=black,attach title to upper={\par\smallskip},before skip=10pt,after skip=10pt}}
+\newtcolorbox{konsep}[1][]{base,colback=ugmlight,colframe=ugmblue,
+  title={\textcolor{ugmblue}{\faLightbulb[regular]\ Konsep#1}}}
+\newtcolorbox{analogi}[1][]{base,colback=violetlight,colframe=violet,
+  title={\textcolor{violet}{\faComments\ Analogi Sederhana#1}}}
+\newtcolorbox{catatan}[1][]{base,colback=goldlight,colframe=ugmgold,
+  title={\textcolor{ugmgold!80!black}{\faExclamationTriangle\ Catatan#1}}}
+\newtcolorbox{hasil}[1][]{base,colback=oklight,colframe=okgreen,
+  title={\textcolor{okgreen}{\faCheckCircle\ Hasil#1}}}
+\newtcolorbox{perbaikan}[1][]{base,colback=errlight,colframe=errred,
+  title={\textcolor{errred}{\faWrench\ Perbaikan terhadap Kode Contoh Soal#1}}}
+
+% Kartu ringkasan angka
+\newcommand{\statcard}[3]{%
+  \begin{tcolorbox}[enhanced,colback=white,colframe=#3,boxrule=0.8pt,arc=3pt,
+    width=\linewidth,halign=center,valign=center,height=2.2cm,left=2pt,right=2pt]
+    {\sffamily\bfseries\LARGE\color{#3}#1}\\[2pt]{\sffamily\footnotesize\color{black!75}#2}
+  \end{tcolorbox}}
+
+% ---------------------------------------------------------------------
+% Listing kode
+% ---------------------------------------------------------------------
+\lstdefinestyle{py}{
+  language=Python,
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{ugmblue}\bfseries,
+  stringstyle=\color{okgreen!85!black},
+  commentstyle=\color{codegrey}\itshape,
+  numberstyle=\tiny\color{codegrey},
+  numbers=left, numbersep=8pt,
+  backgroundcolor=\color{codebg},
+  frame=leftline, framerule=2.5pt, rulecolor=\color{ugmgold},
+  xleftmargin=22pt, framexleftmargin=4pt,
+  breaklines=true, breakatwhitespace=false, postbreak=\mbox{\textcolor{codegrey}{$\hookrightarrow$}\space},
+  showstringspaces=false, columns=fullflexible, keepspaces=true, tabsize=4,
+  upquote=true,
+  emph={tracer,propagator,inject,extract,start_as_current_span,record_exception,set_status,basic_nack,basic_ack,basic_publish},
+  emphstyle=\color{violet}\bfseries,
+  literate={─}{{-}}1 {—}{{--}}1 {→}{{$\rightarrow$}}1 {é}{{\'e}}1
+}
+\lstdefinestyle{plain}{basicstyle=\ttfamily\footnotesize,backgroundcolor=\color{codebg},
+  frame=leftline,framerule=2.5pt,rulecolor=\color{ugmblue2},xleftmargin=10pt,framexleftmargin=4pt,
+  breaklines=true,columns=fullflexible,keepspaces=true,showstringspaces=false,upquote=true,
+  postbreak=\mbox{\textcolor{codegrey}{$\hookrightarrow$}\space},
+  literate={─}{{-}}1 {—}{{--}}1 {→}{{$\rightarrow$}}1}
+\lstdefinelanguage{yaml}{keywords={true,false,null},sensitive=false,comment=[l]{\#},morestring=[b]",morestring=[b]'}
+\lstdefinestyle{yml}{style=plain,language=yaml,commentstyle=\color{codegrey}\itshape,stringstyle=\color{okgreen!85!black}}
+\lstdefinestyle{json}{style=plain,rulecolor=\color{okgreen}}
+\lstset{style=py}
+\renewcommand{\lstlistingname}{Kode}
+\renewcommand{\lstlistlistingname}{Daftar Kode}
+
+% kode inline: dapat dipotong antarbaris, terutama setelah garis bawah (_)
+\newcommand{\codeus}{\textunderscore\allowbreak}
+\DeclareRobustCommand{\code}[1]{{\let\_\codeus\texttt{\small\color{ugmblue!70!black}#1}}}
+\setlength{\emergencystretch}{2.5em}
+\newcommand{\istilah}[1]{\textit{#1}}
+\makeatletter
+\newcommand{\inputrows}[1]{\@@input #1 }
+\makeatother
+\newcommand{\srcdir}{../src}
+\newcommand{\scriptdir}{../scripts}
+
+\graphicspath{{figures/}{../docs/screenshots/}{../results/charts/}}
+
+% Angka hasil pengujian (dihasilkan otomatis dari results/data/summary.json)
+\input{generated/numbers.tex}
+
+% =====================================================================
+\begin{document}
+
+\input{chapters/00-cover}
+
+\pagenumbering{roman}
+\input{chapters/00-abstrak}
+
+\tableofcontents
+\listoffigures
+\listoftables
+\lstlistoflistings
+
+\cleardoublepage
+\pagenumbering{arabic}
+\input{chapters/01-pendahuluan}
+\input{chapters/02-landasan-teori}
+\input{chapters/03-perancangan}
+\input{chapters/04-implementasi}
+\input{chapters/05-pengujian}
+\input{chapters/06-analisis}
+\input{chapters/07-kesimpulan}
+
+\input{chapters/08-pustaka}
+
+\appendix
+\input{chapters/09-lampiran}
+
+\end{document}

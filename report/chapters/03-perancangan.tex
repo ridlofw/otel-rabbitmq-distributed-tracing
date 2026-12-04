@@ -1,0 +1,225 @@
+% ============================ BAB 3 ============================
+\chapter{Perancangan Sistem}
+\label{ch:perancangan}
+
+\section{Arsitektur Umum}
+
+Sistem terdiri atas tiga komponen utama ditambah satu \istilah{tracing backend}. Seluruh infrastruktur pendukung (RabbitMQ dan Jaeger) berjalan sebagai \istilah{container} Docker, sedangkan kedua layanan aplikasi berjalan sebagai proses Python terpisah (Gambar~\ref{fig:arsitektur}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  font=\sffamily\small,
+  svc/.style={draw=#1,fill=#1!7,line width=1pt,rounded corners=5pt,minimum width=3.9cm,minimum height=2.5cm,align=center,text width=3.7cm,blur shadow={shadow blur steps=5,shadow xshift=0.6pt,shadow yshift=-0.6pt}},
+  infra/.style={draw=#1,fill=#1!10,line width=1pt,rounded corners=5pt,minimum width=3.3cm,minimum height=1.6cm,align=center,text width=3.1cm},
+  flow/.style={-{Stealth[length=3mm]},line width=1.3pt,#1},
+  tel/.style={-{Stealth[length=2.4mm]},line width=0.9pt,dashed,jaegerteal},
+  stp/.style={circle,fill=ugmgold,text=white,font=\sffamily\scriptsize\bfseries,inner sep=1.2pt,minimum size=4.5mm}]
+
+  \node[draw=codegrey,fill=white,rounded corners=4pt,minimum width=2.2cm,minimum height=1.1cm,align=center] (client) at (0,0) {\faLaptopCode\\HTTP Client};
+  \node[svc=ugmblue] (order) at (4.3,0) {\textbf{Order Service}\\\scriptsize Producer \textbullet\ Flask :8000\\[3pt]\tiny Root span \texttt{SERVER}\\ \tiny Producer span \texttt{PRODUCER}\\ \tiny \textbf{inject} \texttt{traceparent}};
+  \node[infra=ugmgold] (rabbit) at (10.9,0) {\faServer\ \textbf{RabbitMQ}\\\scriptsize AMQP :5672 \textbullet\ UI :15672\\\tiny queue \texttt{order\_notifications}\\[1pt]\tiny\color{codegrey}\faDocker\ container};
+  \node[svc=okgreen] (notif) at (10.9,-3.6) {\textbf{Notification Service}\\\scriptsize Consumer / Worker\\[3pt]\tiny \textbf{extract} \texttt{traceparent}\\ \tiny Child span \texttt{CONSUMER}\\ \tiny JSON log + DLQ};
+  \node[infra=errred] (dlq) at (5.6,-3.6) {\faInbox\ \textbf{DLQ}\\\scriptsize \texttt{order\_notifications.dlq}\\\tiny via DLX (di RabbitMQ)};
+  \node[infra=jaegerteal] (jaeger) at (4.3,-6.4) {\faSearch\ \textbf{Jaeger}\\\scriptsize OTLP :4317 \textbullet\ UI :16686\\[1pt]\tiny\color{codegrey}\faDocker\ container};
+
+  \draw[flow=codegrey] ([yshift=3mm]client.east) -- node[above,font=\scriptsize]{POST /orders} node[stp,above=12pt]{1} ([yshift=3mm]order.west);
+  \draw[flow=codegrey!70,dashed] ([yshift=-3mm]order.west) -- node[below,font=\scriptsize]{202 Accepted} ([yshift=-3mm]client.east);
+  \draw[flow=ugmblue] (order) -- node[above,font=\scriptsize]{publish} node[below,font=\tiny,align=center]{body +\\headers} node[stp,above=12pt]{2} (rabbit);
+  \draw[flow=okgreen] (rabbit) -- node[right,font=\scriptsize]{consume} node[stp,left=3pt]{3} (notif);
+  \draw[flow=errred] (notif) -- node[above,font=\scriptsize]{nack} node[below,font=\tiny]{requeue=False} (dlq);
+  \draw[tel] ([xshift=-1.3cm]order.south) -- node[pos=0.5,left,font=\tiny]{OTLP/gRPC} ([xshift=-1.3cm]jaeger.north);
+  \draw[tel] (notif.south) |- node[pos=0.75,below,font=\tiny]{OTLP/gRPC} (jaeger.east);
+\end{tikzpicture}
+\caption{Arsitektur sistem. Garis tegas adalah aliran data bisnis, garis putus-putus adalah aliran telemetri ke Jaeger.}
+\label{fig:arsitektur}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Peran tiap komponen.}
+\label{tab:komponen}
+\begin{tabularx}{\linewidth}{>{\bfseries}l l L}
+\toprule
+\rowcolor{ugmlight} Komponen & Teknologi & Tanggung jawab \\
+\midrule
+Order Service & Python, Flask & Titik masuk HTTP; membuat \istilah{root span} dan \istilah{producer span}; \istilah{inject} konteks; publikasi pesan; membalas \code{202 Accepted}. \\
+RabbitMQ & \code{rabbitmq:3-management} & Menyimpan dan meneruskan pesan \textbf{tanpa mengubah} \istilah{header}; merutekan pesan gagal ke DLQ. \\
+Notification Service & Python, pika & Mengonsumsi pesan; \istilah{extract} konteks; membuat \istilah{consumer span}; log JSON; menangani \istilah{error}. \\
+Jaeger & \code{jaegertracing/all-in-one} & Menerima \istilah{span} via OTLP, menyimpan, dan menampilkan \istilah{trace}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Alur Interaksi (Sequence Diagram)}
+
+Gambar~\ref{fig:sequence} memperlihatkan urutan interaksi untuk satu pesanan, termasuk cabang sukses dan gagal. Perhatikan bahwa \istilah{client} sudah menerima balasan \textbf{sebelum} \istilah{Consumer} mulai bekerja; inilah sifat asinkron yang membuat konteks harus dibawa oleh pesan.
+
+\begin{figure}[tbp]
+\centering
+\begin{tikzpicture}[font=\sffamily\scriptsize,
+  head/.style={draw=#1,fill=#1!10,rounded corners=3pt,minimum width=2.6cm,minimum height=0.8cm,font=\sffamily\scriptsize\bfseries,align=center},
+  msg/.style={-{Stealth[length=2.2mm]},thick,#1},
+  ret/.style={-{Stealth[length=2.2mm]},thick,dashed,#1},
+  note/.style={text width=3.3cm,font=\sffamily\tiny,fill=#1,rounded corners=2pt,inner sep=3pt,align=left},
+  act/.style={fill=#1!25,draw=#1,minimum width=0.28cm,inner sep=0pt}]
+  \def\xC{0} \def\xO{4.0} \def\xR{8.2} \def\xN{12.4}
+  \node[head=codegrey] at (\xC,0) {HTTP Client};
+  \node[head=ugmblue] at (\xO,0) {Order Service\\(Producer)};
+  \node[head=ugmgold] at (\xR,0) {RabbitMQ};
+  \node[head=okgreen] at (\xN,0) {Notification Service\\(Consumer)};
+  \foreach \x in {\xC,\xO,\xR,\xN} \draw[codegrey!60,dashed] (\x,-0.45) -- (\x,-11.3);
+
+  % aktivasi
+  \node[act=ugmblue,minimum height=3.9cm,anchor=north] at (\xO,-0.9) {};
+  \node[act=okgreen,minimum height=4.9cm,anchor=north] at (\xN,-5.9) {};
+
+  % --- sisi Producer
+  \draw[msg=codegrey] (\xC,-1.05) -- node[above]{POST /orders \{order\_id, item, amount\}} (\xO-0.14,-1.05);
+  \node[note=ugmlight,anchor=west] at (\xO+0.25,-1.7) {\textbf{start span} \texttt{POST /orders} (SERVER)\\$\Rightarrow$ Trace ID baru lahir};
+  \node[note=ugmlight,anchor=west] at (\xO+0.25,-2.5) {\textbf{start span} \texttt{publish\_order\_created} (PRODUCER), anak dari SERVER};
+  \node[note=goldlight,anchor=west] at (\xO+0.25,-3.3) {\textbf{inject}: headers[\texttt{traceparent}] =\\\texttt{00-<trace>-<span>-03}};
+  \draw[msg=ugmblue] (\xO+0.14,-4.1) -- node[above]{basic\_publish(body, headers)} (\xR,-4.1);
+  \draw[ret=codegrey] (\xO-0.14,-4.7) -- node[above]{202 Accepted + trace\_id} (\xC,-4.7);
+
+  % --- antrean
+  \node[font=\sffamily\tiny\itshape,text=errred,anchor=west,align=left] at (\xR+0.2,-5.15) {pesan menunggu di antrean\\(\istilah{queueing delay})};
+  \draw[msg=ugmgold] (\xR,-5.9) -- node[above]{deliver (headers utuh)} (\xN-0.14,-5.9);
+
+  % --- sisi Consumer
+  \node[note=goldlight,anchor=east] at (\xN-0.3,-6.6) {\textbf{extract}: parent = context dari \texttt{traceparent}};
+  \node[note=oklight,anchor=east] at (\xN-0.3,-7.45) {\textbf{start span} \texttt{process\_notification} (CONSUMER), parent = PRODUCER};
+  \node[note=oklight,anchor=east] at (\xN-0.3,-8.3) {kirim notifikasi + log JSON berisi \texttt{trace\_id} \& \texttt{span\_id}};
+
+  % --- alt sukses / gagal
+  \draw[codegrey,rounded corners=2pt] (\xR-0.5,-8.85) rectangle (\xN+1.6,-10.95);
+  \node[anchor=north west,fill=codegrey,text=white,font=\sffamily\tiny\bfseries,inner sep=2pt] at (\xR-0.5,-8.85) {alt};
+  \node[anchor=north west,font=\sffamily\tiny\itshape] at (\xR+0.05,-8.87) {[sukses]};
+  \draw[msg=okgreen] (\xN-0.14,-9.45) -- node[above]{basic\_ack} (\xR,-9.45);
+  \draw[codegrey,dashed] (\xR-0.5,-9.8) -- (\xN+1.6,-9.8);
+  \node[anchor=north west,font=\sffamily\tiny\itshape] at (\xR+0.05,-9.82) {[gagal]};
+  \node[anchor=west,font=\sffamily\tiny,text=errred,align=left] at (\xN+0.2,-10.25) {record\_exception\\status = ERROR};
+  \draw[msg=errred] (\xN-0.14,-10.55) -- node[above]{basic\_nack(requeue=False) $\to$ DLX $\to$ DLQ} (\xR,-10.55);
+\end{tikzpicture}
+\caption{\istilah{Sequence diagram} satu transaksi pesanan beserta cabang sukses dan gagal. Setiap \istilah{span} yang selesai dikirim ke Jaeger secara asinkron oleh \code{BatchSpanProcessor} (tidak digambar agar ringkas).}
+\label{fig:sequence}
+\end{figure}
+
+\section{Desain Hierarki Span}
+
+Tabel~\ref{tab:spandesign} merinci \istilah{span} yang dirancang, termasuk atribut yang mengikuti \istilah{OpenTelemetry Semantic Conventions for Messaging} \cite{otel-semconv-messaging}. Nama \istilah{span} mengikuti persis spesifikasi pada lembar tugas agar mudah diverifikasi.
+
+\begin{table}[H]
+\centering
+\caption{Desain \istilah{span} dan atributnya.}
+\label{tab:spandesign}
+\small
+\begin{tabularx}{\linewidth}{>{\ttfamily\raggedright\arraybackslash}p{2.7cm} l >{\raggedright\arraybackslash}p{2.5cm} L}
+\toprule
+\rowcolor{ugmlight} \normalfont\bfseries Nama span & \bfseries Kind & \bfseries Parent & \bfseries Atribut penting \\
+\midrule
+POST /orders & SERVER & -- (\istilah{root}) & \code{http.request.method}, \code{http.route}, \code{url.path}, \code{http.response.status\_code}, \code{order.id}, \code{order.amount} \\
+publish\_order\_\newline created & PRODUCER & POST /orders & \code{messaging.system=rabbitmq}, \code{messaging.operation=publish}, \code{messaging.destination.name}, \code{messaging.message.id}; \istilah{event} \code{trace\_context.injected} \\
+process\_\newline notification & CONSUMER & \texttt{publish\_order\_\allowbreak created} (hasil \istilah{extract}) & \code{messaging.operation=process}, \code{messaging.header.traceparent}, \code{messaging.queue\_delay\_ms}, \code{notification.processing\_ms}, \code{order.id}; bila gagal: \code{exception} \istilah{event}, \code{status=ERROR}, \code{messaging.rabbitmq.dead\_lettered} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{catatan}[: Parent dari span CONSUMER]
+Lembar tugas menyebut \istilah{span} CONSUMER ``terhubung ke \istilah{Root Span}''. Secara teknis, \istilah{header} \code{traceparent} di-\istilah{inject} saat \istilah{span} PRODUCER sedang aktif, sehingga \code{parent-id} berisi \istilah{Span ID} milik PRODUCER. Hasilnya adalah rantai \texttt{SERVER} $\to$ \texttt{PRODUCER} $\to$ \texttt{CONSUMER} dalam \textbf{satu \istilah{Trace ID} yang sama dengan \istilah{Root Span}}. Inilah struktur yang direkomendasikan OpenTelemetry, karena memperlihatkan dengan jelas bahwa pemrosesan pesan dipicu oleh aksi publikasi.
+\end{catatan}
+
+\section{Desain Header Pesan}
+
+\begin{table}[H]
+\centering
+\caption{\istilah{Header} AMQP yang ditambahkan oleh Order Service.}
+\label{tab:header}
+\begin{tabularx}{\linewidth}{>{\ttfamily}l l L}
+\toprule
+\rowcolor{ugmlight} \normalfont\bfseries Header & \bfseries Sumber & \bfseries Kegunaan \\
+\midrule
+traceparent & OTel \istilah{propagator} & Membawa \istilah{Trace ID} + \istilah{Span ID} PRODUCER + \istilah{flags} (W3C). \\
+tracestate & OTel \istilah{propagator} & Data vendor (opsional); tidak muncul karena kosong. \\
+x-published-at-ms & Order Service & Waktu publikasi (\istilah{epoch} ms) untuk menghitung \istilah{queueing delay} di Consumer. \\
+x-death & RabbitMQ (otomatis) & Ditambahkan \istilah{broker} saat pesan masuk DLQ: alasan (\code{rejected}), antrean asal, jumlah. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Desain Topologi Antrean dan DLQ}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[font=\sffamily\scriptsize,
+  ex/.style={draw=#1,fill=#1!12,diamond,aspect=2.2,inner sep=1.5pt,align=center,line width=0.9pt},
+  q/.style={draw=#1,fill=#1!10,rectangle split,rectangle split horizontal,rectangle split parts=4,minimum height=0.7cm,line width=0.9pt},
+  a/.style={-{Stealth[length=2.2mm]},thick,#1}]
+  \node[draw=ugmblue,fill=ugmlight,rounded corners=3pt,minimum height=0.8cm,align=center] (p) {Order\\Service};
+  \node[ex=codegrey,right=0.9cm of p] (def) {default\\exchange};
+  \node[q=ugmgold,right=0.9cm of def,label={[font=\sffamily\scriptsize\bfseries]above:order\_notifications}] (q1) {\nodepart{one}\,\nodepart{two}\,\nodepart{three}\,\nodepart{four}\,};
+  \node[draw=okgreen,fill=oklight,rounded corners=3pt,minimum height=0.8cm,align=center,right=0.9cm of q1] (c) {Notification\\Service};
+  \node[ex=errred,below=1.0cm of q1] (dlx) {order\_notifications\\.dlx (direct)};
+  \node[q=errred,left=1.9cm of dlx,label={[font=\sffamily\scriptsize\bfseries]below:order\_notifications.dlq}] (q2) {\nodepart{one}\,\nodepart{two}\,\nodepart{three}\,\nodepart{four}\,};
+  \draw[a=ugmblue] (p) -- (def);
+  \draw[a=ugmblue] (def) -- node[above,font=\tiny]{rk} (q1);
+  \draw[a=okgreen] (q1) -- (c);
+  \draw[a=errred] (c.south) |- node[pos=0.25,right,font=\tiny,align=left]{nack\\requeue=False} ([yshift=2mm]dlx.east);
+  \draw[a=errred,dashed] (q1.south) -- node[left,font=\tiny,align=right]{x-dead-letter-\\exchange} (dlx.north);
+  \draw[a=errred] (dlx) -- node[above,font=\tiny]{rk = ...dlq} (q2);
+\end{tikzpicture}
+\caption{Topologi RabbitMQ: antrean utama memiliki argumen \istilah{dead-letter} sehingga pesan yang ditolak otomatis dipindah ke DLQ.}
+\label{fig:dlq}
+\end{figure}
+
+Argumen yang dipasang pada antrean utama:
+\begin{itemize}
+  \item \code{x-dead-letter-exchange = order\_notifications.dlx}
+  \item \code{x-dead-letter-routing-key = order\_notifications.dlq}
+\end{itemize}
+Kedua layanan mendeklarasikan topologi yang sama secara \istilah{idempotent} saat \istilah{start}, sehingga urutan menjalankan layanan tidak berpengaruh.
+
+\section{Desain Format Log Terstruktur}
+
+Setiap baris log adalah satu objek JSON (format \istilah{JSON Lines}) dengan \istilah{field} pada Tabel~\ref{tab:logformat}. \code{trace\_id} dan \code{span\_id} diambil \textbf{otomatis} dari \istilah{span} aktif oleh sebuah \code{logging.Formatter} khusus, sehingga pengembang cukup menulis \code{logger.info(...)}.
+
+\begin{table}[H]
+\centering
+\caption{\istilah{Field} log JSON.}
+\label{tab:logformat}
+\begin{tabularx}{\linewidth}{>{\ttfamily}l l L}
+\toprule
+\rowcolor{ugmlight} \normalfont\bfseries Field & \bfseries Tipe & \bfseries Keterangan \\
+\midrule
+timestamp & string & Waktu ISO-8601 UTC dengan milidetik. \\
+level & string & \code{INFO} / \code{ERROR}. \\
+service, instance & string & Nama layanan dan ID proses (membedakan beberapa \istilah{instance} \istilah{consumer}). \\
+message & string & Pesan yang dapat dibaca manusia. \\
+trace\_id & hex(32) & \istilah{Trace ID} aktif; \code{null} bila di luar \istilah{span}. \\
+span\_id & hex(16) & \istilah{Span ID} aktif. \\
+data & object & Konteks bisnis: \code{order\_id}, \code{queue\_delay\_ms}, \code{processing\_ms}, \code{error\_type}, \code{routed\_to}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Desain Skenario Pengujian}
+
+\begin{table}[H]
+\centering
+\caption{Rancangan skenario pengujian.}
+\label{tab:skenario}
+\small
+\begin{tabularx}{\linewidth}{>{\bfseries}l l L L}
+\toprule
+\rowcolor{ugmlight} ID & Nama & Perlakuan & Yang dibuktikan \\
+\midrule
+S1 & \istilah{Happy path} & 1 \istilah{request} \code{ORD-1001} persis seperti contoh soal & 3 \istilah{span}, 1 \istilah{trace}, 2 layanan \\
+S2 & \istilah{Error path} & 7 pesan gagal (\code{amount=0} dan \code{simulate\_error}) & \code{StatusCode.ERROR}, \istilah{exception event}, pesan masuk DLQ \\
+S3 & Korelasi log & Seluruh pesan S1--S6 & \code{trace\_id}/\code{span\_id} di log = Jaeger \\
+S4a & Beban stabil & 100 \istilah{request} sekuensial, jeda 300 ms, 1 \istilah{consumer} & Latensi dasar (\istilah{baseline}) \\
+S4b & Lonjakan (\istilah{burst}) & 100 \istilah{request}, 20 \istilah{thread} konkuren, 1 \istilah{consumer} & \istilah{Tail latency}, \istilah{queueing delay} \\
+S5 & Tanpa propagasi & \istilah{Consumer} dijalankan dengan \code{-{}-no-propagation}, 5 \istilah{request} & \istilah{Trace} terputus (pembanding) \\
+S6 & \istilah{Horizontal scaling} & Lonjakan sama dengan S4b, 3 \istilah{instance consumer} & Dampak \istilah{scaling} terhadap P95/P99 \\
+\bottomrule
+\end{tabularx}
+\end{table}
