@@ -23,8 +23,8 @@ python -m venv .venv
 # 3b. Mode otomatis: seluruh skenario S1-S6 + analisis + grafik
 powershell -ExecutionPolicy Bypass -File .\scripts\run_all_scenarios.ps1
 
-# 4. Laporan
-cd report; latexmk -pdf main.tex
+# 4. Laporan (pdflatex 3x; atau: cd report; latexmk -pdf main.tex bila Perl tersedia)
+powershell -ExecutionPolicy Bypass -File .\report\build.ps1
 \end{lstlisting}
 
 \begin{table}[H]
@@ -42,20 +42,29 @@ OTLP gRPC & \code{localhost:4317} & tujuan \istilah{exporter} \\
 \end{tabular}
 \end{table}
 
-\chapter{Kode Sumber Lengkap}
-\label{app:code}
+\section*{Kode Sumber Lengkap}
+\addcontentsline{toc}{section}{Kode Sumber Lengkap}
+Bagian-bagian penting kode program telah dibahas baris demi baris pada Bab~\ref{ch:implementasi}. Kode sumber lengkap, skrip pengujian, data mentah (\code{results/data/}), log JSON (\code{results/logs/}), dan seluruh tangkapan layar tersedia pada repositori:
+\begin{center}
+\faGithub\ \url{https://github.com/ridlofw/otel-rabbitmq-distributed-tracing}
+\end{center}
 
-\section{\texttt{src/telemetry.py}}
-\lstinputlisting[caption={src/telemetry.py (lengkap)},label={lst:fulltelemetry}]{\srcdir/telemetry.py}
-
-\section{\texttt{src/order\_service.py}}
-\lstinputlisting[caption={src/order\_service.py (lengkap)},label={lst:fullorder}]{\srcdir/order_service.py}
-
-\section{\texttt{src/notification\_service.py}}
-\lstinputlisting[caption={src/notification\_service.py (lengkap)},label={lst:fullnotif}]{\srcdir/notification_service.py}
-
-\section{\texttt{scripts/load\_test.py}}
-\lstinputlisting[caption={scripts/load\_test.py},label={lst:fullload}]{\scriptdir/load_test.py}
+\begin{table}[H]
+\centering
+\caption{Berkas utama pada repositori.}
+\begin{tabular}{l l}
+\toprule
+\rowcolor{ugmlight} \bfseries Berkas & \bfseries Isi \\
+\midrule
+\code{src/telemetry.py} & \istilah{Tracer}, \istilah{Resource}, \istilah{logger} JSON, topologi DLX/DLQ \\
+\code{src/order\_service.py} & \istilah{Producer} (Flask): \istilah{root span}, \istilah{producer span}, \istilah{inject} \\
+\code{src/notification\_service.py} & \istilah{Consumer} (pika): \istilah{extract}, \istilah{consumer span}, DLQ \\
+\code{scripts/run\_all\_scenarios.ps1} & Menjalankan S1--S6 dan analisis dengan satu perintah \\
+\code{scripts/load\_test.py} & Generator beban (sekuensial/konkuren) \\
+\code{scripts/analyze\_traces.py} & Verifikasi \istilah{trace} via Jaeger API, statistik, grafik \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \chapter{Glosarium}
 \label{app:glosarium}

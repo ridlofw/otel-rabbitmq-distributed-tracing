@@ -114,8 +114,8 @@ curl -X POST http://localhost:8000/orders \
 ## Membangun Laporan
 
 ```powershell
-cd report
-latexmk -pdf main.tex
+powershell -ExecutionPolicy Bypass -File .\report\build.ps1   # pdflatex 3x
+# atau, bila Perl tersedia: cd report; latexmk -pdf main.tex
 ```
 
 Angka hasil pengujian di laporan dihasilkan otomatis dari data Jaeger ke `report/generated/numbers.tex`

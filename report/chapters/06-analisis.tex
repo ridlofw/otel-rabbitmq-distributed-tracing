@@ -53,7 +53,7 @@ Pada sistem asinkron, \istilah{tail latency} saat beban puncak \textbf{tidak dit
 
 \begin{itemize}
   \item Pada S4b, P99 \istilah{end-to-end} mencapai \val{s/burst/e2e_ms/p99}~ms, sekitar \textbf{64 kali} lebih tinggi daripada saat beban stabil (\val{s/steady/e2e_ms/p99}~ms), padahal P99 \istilah{processing} hampir sama (\val{s/burst/consumer_span_ms/p99} vs \val{s/steady/consumer_span_ms/p99}~ms).
-  \item Mengoptimalkan kode \istilah{consumer}, misalnya memangkas pemrosesan 10\%, hanya mengurangi P99 secara proporsional. Sebaliknya, menambah \istilah{consumer} (S6) memotong P99 menjadi \val{s/burst3/e2e_ms/p99}~ms, yaitu \textbf{\val{x/p99_speedup}$\times$ lebih cepat}, mendekati percepatan ideal 3$\times$ untuk tiga \istilah{instance}.
+  \item Mengoptimalkan kode \istilah{consumer}, misalnya memangkas pemrosesan 10\%, hanya mengurangi P99 secara proporsional. Sebaliknya, menambah \istilah{consumer} (S6) memotong P99 menjadi \val{s/burst3/e2e_ms/p99}~ms, yaitu \textbf{\val{x/p99_speedup}$\times$ lebih cepat}. Angka ini sesuai dengan percepatan ideal 3$\times$ untuk tiga \istilah{instance}; kelebihan kecilnya berasal dari variasi acak waktu proses (rata-rata \val{s/burst3/consumer_span_ms/mean}~ms pada S6 vs \val{s/burst/consumer_span_ms/mean}~ms pada S4b).
   \item Pembagian pesan pada S6 hampir sempurna (Gambar~\ref{fig:instances}) berkat \code{prefetch\_count=1}: setiap \istilah{instance} hanya mengambil pesan baru setelah selesai dengan pesan sebelumnya.
 \end{itemize}
 

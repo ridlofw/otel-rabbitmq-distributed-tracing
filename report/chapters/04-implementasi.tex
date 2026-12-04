@@ -19,7 +19,7 @@ Bahasa & Python 3.14.2 (\istilah{virtual environment} \code{.venv}) \\
 OpenTelemetry & \code{opentelemetry-api}/\code{sdk}/\code{exporter-otlp-proto-grpc} 1.45.3 \\
 Pustaka aplikasi & Flask 3.1.3, pika 1.5.1, requests 2.34.2, matplotlib 3.11.2 \\
 Infrastruktur & \code{rabbitmq:3-management}, \code{jaegertracing/all-in-one:latest} \\
-Penyusunan laporan & \LaTeX\ (MiKTeX, \code{pdflatex} + \code{latexmk}) \\
+Penyusunan laporan & \LaTeX\ (MiKTeX, \code{pdflatex} melalui \code{report/build.ps1}) \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -108,10 +108,8 @@ Penjelasan alur:
   \item \textbf{Baris 149--161}: balasan \code{202 Accepted} (bukan \code{200}/\code{201}) karena pemrosesan dilanjutkan secara asinkron; \code{trace\_id} ikut dikembalikan agar \istilah{client} dapat melacak transaksinya.
 \end{enumerate}
 
-\lstinputlisting[firstline=50,lastline=95,firstnumber=50,caption={Kelas \code{RabbitPublisher}: koneksi AMQP yang dipakai ulang (\code{order\_service.py}).},label={lst:publisher}]{\srcdir/order_service.py}
-
 \begin{perbaikan}[ \#3: Koneksi AMQP per request]
-Contoh soal membuka dan menutup koneksi RabbitMQ pada \textbf{setiap} \istilah{request} (\code{BlockingConnection(...)} lalu \code{connection.close()}). Pembukaan koneksi AMQP melibatkan \istilah{handshake} TCP dan protokol yang mahal. Implementasi ini memakai satu koneksi yang dipakai ulang (baris 62--66) dan dilindungi \code{threading.Lock} karena \code{BlockingConnection} tidak \istilah{thread-safe}, dengan satu kali \istilah{retry} bila koneksi terputus. Pada pengujian, \istilah{span} PRODUCER pertama (yang membuka koneksi) memakan $\approx$\val{s/happy/publish_span_ms/max}~ms, sedangkan publikasi berikutnya hanya $\approx$\val{s/steady/publish_span_ms/p50}~ms (median).
+Contoh soal membuka dan menutup koneksi RabbitMQ pada \textbf{setiap} \istilah{request} (\code{BlockingConnection(...)} lalu \code{connection.close()}). Pembukaan koneksi AMQP melibatkan \istilah{handshake} TCP dan protokol yang mahal. Implementasi ini memakai satu koneksi yang dipakai ulang melalui kelas \code{RabbitPublisher} (\code{order\_service.py} baris 50--95), dilindungi \code{threading.Lock} karena \code{BlockingConnection} tidak \istilah{thread-safe}, dengan satu kali \istilah{retry} bila koneksi terputus. Pada pengujian, \istilah{span} PRODUCER pertama (yang membuka koneksi) memakan $\approx$\val{s/happy/publish_span_ms/max}~ms, sedangkan publikasi berikutnya hanya $\approx$\val{s/steady/publish_span_ms/p50}~ms (median).
 \end{perbaikan}
 
 \begin{catatan}[: Port 8000]

@@ -6,11 +6,12 @@ Berdasarkan implementasi dan pengujian yang telah dilakukan, kesimpulan untuk se
 
 \begin{tcolorbox}[enhanced,breakable,colback=ugmlight,colframe=ugmblue,boxrule=0.8pt,arc=3pt,
   title={\sffamily\bfseries T1 --- Memahami prinsip distributed tracing pada komunikasi asinkron},fonttitle=\sffamily\bfseries]
-Sebuah \istilah{trace} adalah rangkaian \istilah{span} yang berbagi satu \istilah{Trace ID} 128-bit, sedangkan setiap \istilah{span} memiliki \istilah{Span ID} 64-bit dan menunjuk \istilah{parent}-nya. Pada komunikasi melalui \istilah{message broker}, batas \istilah{thread}, proses, dan waktu memutus konteks implisit, sehingga identitas tersebut harus \textbf{dibawa oleh pesan itu sendiri}. Eksperimen pembanding (S5) membuktikan bahwa tanpa mekanisme ini \val{np/broken_traces} dari \val{np/requests} transaksi terpecah menjadi \istilah{trace} yang terpisah.
+Sebuah \istilah{trace} adalah rangkaian \istilah{span} yang berbagi satu \istilah{Trace ID} 128-bit, sedangkan setiap \istilah{span} memiliki \istilah{Span ID} 64-bit dan menunjuk \istilah{parent}-nya. Pada \istilah{message broker}, identitas tersebut harus \textbf{dibawa oleh pesan itu sendiri}. Eksperimen pembanding (S5) membuktikan bahwa tanpa mekanisme ini \val{np/broken_traces} dari \val{np/requests} transaksi terpecah menjadi \istilah{trace} yang terpisah.
 \end{tcolorbox}
 
 \begin{tcolorbox}[enhanced,breakable,colback=goldlight,colframe=ugmgold,boxrule=0.8pt,arc=3pt,
   title={\sffamily\bfseries\color{black} T2 --- Mengimplementasikan context propagation sesuai W3C TraceContext},fonttitle=\sffamily\bfseries]
+\raggedright
 \istilah{Context propagation} berhasil diimplementasikan secara manual dengan \code{TraceContextTextMapPropagator}. Fungsi \code{inject()} menulis \istilah{header} \code{traceparent} ke \code{BasicProperties.headers} AMQP di Order Service, misalnya:
 \begin{center}\code{\val{s/happy/example/traceparent_header}}\end{center}
 Fungsi \code{extract()} lalu membangun kembali konteks \istilah{parent} di Notification Service. Dua kekurangan pada kode contoh soal turut diperbaiki, yaitu \code{Resource service.name} dan konfigurasi DLX/DLQ, ditambah optimasi koneksi AMQP yang dipakai ulang.
@@ -18,10 +19,10 @@ Fungsi \code{extract()} lalu membangun kembali konteks \istilah{parent} di Notif
 
 \begin{tcolorbox}[enhanced,breakable,colback=oklight,colframe=okgreen,boxrule=0.8pt,arc=3pt,
   title={\sffamily\bfseries\color{black} T3 --- Memvisualisasikan dan menganalisis hierarki parent--child},fonttitle=\sffamily\bfseries]
-Jaeger UI menampilkan \textbf{\val{t/complete} dari \val{t/requests}} transaksi (100\%) sebagai \istilah{trace} utuh berisi \code{POST /orders} (SERVER) $\to$ \code{publish\_order\_created} (PRODUCER) $\to$ \code{process\_notification} (CONSUMER) lintas dua layanan. Hasil ini diverifikasi otomatis melalui Jaeger API. Analisis \istilah{tail latency} menunjukkan bahwa saat lonjakan, \val{x/qd_share_burst}\% latensi berasal dari \istilah{queueing delay}: P99 \istilah{end-to-end} naik dari \val{s/steady/e2e_ms/p99}~ms menjadi \val{s/burst/e2e_ms/p99}~ms, sementara waktu proses tetap $\approx$\val{s/burst/consumer_span_ms/p50}~ms. Menambah \istilah{consumer} menjadi tiga \istilah{instance} menurunkan P99 sebesar \val{x/p99_speedup}$\times$, sesuai prediksi model antrean.
+Jaeger UI menampilkan \textbf{\val{t/complete} dari \val{t/requests}} transaksi (100\%) sebagai \istilah{trace} utuh berisi \code{POST /orders} (SERVER) $\to$ \code{publish\_order\_created} (PRODUCER) $\to$ \code{process\_notification} (CONSUMER) lintas dua layanan. Analisis \istilah{tail latency} menunjukkan bahwa saat lonjakan, \val{x/qd_share_burst}\% latensi berasal dari \istilah{queueing delay}: P99 \istilah{end-to-end} naik dari \val{s/steady/e2e_ms/p99}~ms menjadi \val{s/burst/e2e_ms/p99}~ms, sementara waktu proses tetap $\approx$\val{s/burst/consumer_span_ms/p50}~ms. Menambah \istilah{consumer} menjadi tiga \istilah{instance} menurunkan P99 sebesar \val{x/p99_speedup}$\times$, sesuai prediksi model antrean.
 \end{tcolorbox}
 
-\begin{tcolorbox}[enhanced,breakable,colback=errlight,colframe=errred,boxrule=0.8pt,arc=3pt,
+\begin{tcolorbox}[enhanced,colback=errlight,colframe=errred,boxrule=0.8pt,arc=3pt,
   title={\sffamily\bfseries\color{black} T4 --- Korelasi log terstruktur dan penanganan error},fonttitle=\sffamily\bfseries]
 Log JSON dengan \code{trace\_id} dan \code{span\_id} yang disisipkan otomatis oleh \istilah{formatter} khusus cocok 100\% (\val{t/log_match}/\val{t/requests}) dengan data Jaeger. Pesan gagal ditandai \code{StatusCode.ERROR}, direkam \istilah{exception}-nya pada \istilah{span}, dicatat sebagai log \code{ERROR}, lalu di-\istilah{nack} tanpa \istilah{requeue} sehingga \val{q/order_notifications.dlq/messages} pesan tersimpan di DLQ dengan \istilah{header} \istilah{trace} yang tetap utuh, sehingga tetap dapat dilacak ke transaksi asalnya.
 \end{tcolorbox}

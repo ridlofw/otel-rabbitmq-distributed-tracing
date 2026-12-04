@@ -35,7 +35,7 @@ Sistem terdiri atas tiga komponen utama ditambah satu \istilah{tracing backend}.
 \label{fig:arsitektur}
 \end{figure}
 
-\begin{table}[H]
+\begin{table}[htbp]
 \centering
 \caption{Peran tiap komponen.}
 \label{tab:komponen}
@@ -98,8 +98,8 @@ Gambar~\ref{fig:sequence} memperlihatkan urutan interaksi untuk satu pesanan, te
   \draw[msg=okgreen] (\xN-0.14,-9.45) -- node[above]{basic\_ack} (\xR,-9.45);
   \draw[codegrey,dashed] (\xR-0.5,-9.8) -- (\xN+1.6,-9.8);
   \node[anchor=north west,font=\sffamily\tiny\itshape] at (\xR+0.05,-9.82) {[gagal]};
-  \node[anchor=west,font=\sffamily\tiny,text=errred,align=left] at (\xN+0.2,-10.25) {record\_exception\\status = ERROR};
-  \draw[msg=errred] (\xN-0.14,-10.55) -- node[above]{basic\_nack(requeue=False) $\to$ DLX $\to$ DLQ} (\xR,-10.55);
+  \node[anchor=west,font=\sffamily\tiny,text=errred,align=left] at (\xN+0.35,-10.2) {record\_exception\\status = ERROR};
+  \draw[msg=errred] (\xN-0.14,-10.55) -- node[above]{basic\_nack(requeue=False) $\to$ DLQ} (\xR,-10.55);
 \end{tikzpicture}
 \caption{\istilah{Sequence diagram} satu transaksi pesanan beserta cabang sukses dan gagal. Setiap \istilah{span} yang selesai dikirim ke Jaeger secara asinkron oleh \code{BatchSpanProcessor} (tidak digambar agar ringkas).}
 \label{fig:sequence}

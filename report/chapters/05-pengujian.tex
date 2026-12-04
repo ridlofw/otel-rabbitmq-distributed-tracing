@@ -151,20 +151,20 @@ Di sisi RabbitMQ, antrean utama memiliki fitur \code{DLX} dan \code{DLK} (Gambar
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=\linewidth]{13_rabbitmq_main_queue_args.png}
+\includegraphics[width=0.8\linewidth]{13_rabbitmq_main_queue_args.png}
 \caption[Argumen \istilah{dead-letter} pada antrean utama.]{Argumen antrean \code{order\_notifications}: \code{x-dead-letter-exchange} dan \code{x-dead-letter-routing-key}.}
 \label{fig:rmqargs}
 \end{figure}
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=\linewidth]{12_rabbitmq_dlq_message.png}
+\includegraphics[width=0.85\linewidth]{12_rabbitmq_dlq_message.png}
 \caption{Pesan di DLQ: \istilah{header} \code{traceparent} dan \code{x-published-at-ms} tetap utuh, ditambah \code{x-death} (alasan \code{rejected}, antrean asal).}
 \label{fig:rmqmsg}
 \end{figure}
 
 \begin{hasil}[ S2]
-\val{s/error/consumer_errors} dari \val{s/error/requests} pesan pada \istilah{batch} S2 (ditambah \code{ORD-1002}) tercatat sebagai \istilah{span} \code{ERROR} dengan \istilah{exception event}, menghasilkan log \code{ERROR} yang berkorelasi, dan \textbf{\val{q/order_notifications.dlq/messages} pesan} tersimpan di DLQ. \istilah{Header} \istilah{trace} terbukti dipertahankan oleh \istilah{broker}, bahkan ketika pesan di-\istilah{dead-letter}.
+Seluruh \val{s/error/consumer_errors} pesan gagal pada \istilah{batch} S2, ditambah \code{ORD-1002}, tercatat sebagai \istilah{span} \code{ERROR} dengan \istilah{exception event} dan menghasilkan log \code{ERROR} yang berkorelasi. Total \textbf{\val{q/order_notifications.dlq/messages} pesan} tersimpan di DLQ. \istilah{Header} \istilah{trace} terbukti dipertahankan oleh \istilah{broker}, bahkan ketika pesan di-\istilah{dead-letter}.
 \end{hasil}
 
 % ------------------------------------------------------------------
